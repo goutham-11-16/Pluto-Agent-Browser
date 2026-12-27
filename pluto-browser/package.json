@@ -1,7 +1,7 @@
 {
-  "name": "pluto-agent-browser",
-  "version": "1.0.0",
-  "description": "Pluto — Agent Browser. An AI-native Chromium browser with integrated agentic automation.",
+  "name": "pluto",
+  "version": "2.0.0",
+  "description": "Pluto — Legacy Electron shell (superseded by the ultra-lightweight Rust workspace in ../pluto).",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -23,8 +23,8 @@
     "node-fetch": "^3.3.2"
   },
   "build": {
-    "appId": "com.pluto.agentbrowser",
-    "productName": "Pluto Agent Browser",
+    "appId": "app.pluto.browser",
+    "productName": "Pluto",
     "directories": {
       "output": "dist"
     },
@@ -40,7 +40,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Pluto Agent Browser"
+      "shortcutName": "Pluto"
     },
     "extraResources": [
       {

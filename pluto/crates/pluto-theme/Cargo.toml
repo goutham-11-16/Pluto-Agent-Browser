@@ -1,0 +1,8 @@
+[package]
+name = "pluto-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rustyfiles-inspired Liquid Glass material and theme.toml palette engine for Pluto"
+
+[dependencies]

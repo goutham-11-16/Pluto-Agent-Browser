@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="pm-sphere" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#E2F8FF"/>
+      <stop offset="30%" stop-color="#60CDFF"/>
+      <stop offset="72%" stop-color="#456EE6"/>
+      <stop offset="100%" stop-color="#202D6B"/>
+    </radialGradient>
+    <linearGradient id="pm-ring" x1="8" y1="42" x2="56" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#A8E4FF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.80"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-24 32 32)">
+    <path d="M 6 32 A 26 7.5 0 0 1 58 32" stroke="#FFFFFF" stroke-opacity="0.36" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <circle cx="32" cy="32" r="17" fill="url(#pm-sphere)" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="0.9"/>
+  <ellipse cx="26" cy="24" rx="8.5" ry="5" transform="rotate(-32 26 24)" fill="#FFFFFF" fill-opacity="0.48"/>
+  <g transform="rotate(-24 32 32)">
+    <path d="M 6 32 A 26 7.5 0 0 0 58 32" stroke="url(#pm-ring)" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+  <circle cx="48.5" cy="18.5" r="2.8" fill="#EAF9FF"/>
+</svg>

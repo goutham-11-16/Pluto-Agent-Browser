@@ -1,0 +1,92 @@
+//! Pluto Agent — Unified Dual-Mode Human + AI Engine.
+//!
+//! Combines the strongest open patterns from:
+//! - `vercel-labs/agent-browser`: compact `@e1`/`@e2` accessibility-tree snapshots
+//! - `microsoft/playwright-mcp`: MCP JSON-RPC 2.0 stdio tool interface
+//! - `browser-use/browser-use`: `ActionResult`, domain allowlists, secret redaction & step caps
+//!
+//! Plus **Teach / Learn Mode** (`.pluto-flow.json`) where humans demonstrate repeatable workflows
+//! once and Pluto replays them fast while pausing cleanly at login, OTP, CAPTCHA, or payment steps.
+
+pub mod mcp;
+pub mod snapshot;
+pub mod workflow;
+
+pub use mcp::{AgentSession, handle_mcp_line};
+pub use snapshot::{A11yNode, PageSnapshot, is_human_gate_label, is_sensitive_label, snapshot_active_tab};
+pub use workflow::{ActionResult, FlowStep, RunReport, StepKind, TeachRecorder, Workflow, run_workflow};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pluto_core::PlutoEngine;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn snapshot_emits_compact_agent_browser_refs_and_redacts_secrets() {
+        let mut engine = PlutoEngine::new(None);
+        let snap = snapshot_active_tab(&engine);
+        let text = snap.to_compact_text(true);
+        assert!(text.contains("[ref=e1]"));
+        assert!(text.contains("Search privately or enter a URL"));
+
+        engine.navigate_tab(engine.active_tab_id, "pluto://passwords");
+        let pw_snap = snapshot_active_tab(&engine);
+        assert!(pw_snap.to_compact_text(true).contains("[sensitive]"));
+    }
+
+    #[test]
+    fn teach_mode_masks_secrets_and_pauses_at_captcha_and_payment() {
+        let mut rec = TeachRecorder::default();
+        rec.start("Ticket Helper", "https://example.com", vec!["example.com".into()]);
+        rec.record(FlowStep {
+            kind: StepKind::Type,
+            target: "#login-password".into(),
+            value: Some("SuperSecret!123".into()),
+            label: "Account Password".into(),
+            sensitive: false,
+            pause_reason: None,
+            wait_ms: 50,
+        })
+        .unwrap();
+        rec.record(FlowStep {
+            kind: StepKind::Click,
+            target: "#pay-btn".into(),
+            value: None,
+            label: "Pay Now".into(),
+            sensitive: false,
+            pause_reason: None,
+            wait_ms: 50,
+        })
+        .unwrap();
+        let wf = rec.stop().unwrap();
+        let serialized = wf.to_json();
+        assert!(!serialized.contains("SuperSecret!123"), "raw secret must never be stored");
+        assert!(serialized.contains("pause_for_human"));
+
+        let mut engine = PlutoEngine::new(None);
+        let report = run_workflow(&mut engine, &wf, &BTreeMap::new(), 0);
+        assert_eq!(report.status, "paused_for_human");
+    }
+
+    #[test]
+    fn mcp_initialize_list_snapshot_and_human_gate() {
+        let mut engine = PlutoEngine::new(None);
+        let mut session = AgentSession::new();
+        let init = handle_mcp_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#, &mut engine, &mut session).unwrap();
+        assert!(init.contains("\"name\":\"pluto-ai\""));
+
+        let tools = handle_mcp_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, &mut engine, &mut session).unwrap();
+        assert!(tools.contains("browser_snapshot"));
+        assert!(tools.contains("pluto_teach_start"));
+
+        let snap = handle_mcp_line(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"browser_snapshot","arguments":{"interactiveOnly":true}}}"#, &mut engine, &mut session).unwrap();
+        assert!(snap.contains("ref=e1"));
+
+        let nav = handle_mcp_line(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"browser_navigate","arguments":{"url":"http://example.com/?utm_source=test"}}}"#, &mut engine, &mut session).unwrap();
+        assert!(nav.contains("https://example.com/"));
+
+        let run = handle_mcp_line(r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"pluto_flow_run","arguments":{"index":0}}}"#, &mut engine, &mut session).unwrap();
+        assert!(run.contains("paused_for_human"));
+    }
+}

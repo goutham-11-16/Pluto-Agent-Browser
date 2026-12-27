@@ -1,0 +1,9 @@
+[package]
+name = "pluto-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Dual-mode AI & Teach/Replay engine for Pluto (agent-browser @eN snapshots, browser-use ActionResult guardrails, playwright-mcp stdio server)"
+
+[dependencies]
+pluto-core = { path = "../pluto-core" }

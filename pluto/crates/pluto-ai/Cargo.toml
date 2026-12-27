@@ -1,0 +1,14 @@
+[package]
+name = "pluto-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless AI-only Pluto micro-browser binary (MCP JSON-RPC 2.0 stdio server + agent-browser @eN CLI + Teach workflow runner)"
+
+[[bin]]
+name = "pluto-ai"
+path = "src/main.rs"
+
+[dependencies]
+pluto-core = { path = "../pluto-core" }
+pluto-agent = { path = "../pluto-agent" }

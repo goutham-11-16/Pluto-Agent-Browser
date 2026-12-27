@@ -1,0 +1,8 @@
+[package]
+name = "pluto-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-framework embedded Rustyfiles Liquid Glass UI shell for Pluto (New Tab, Onboarding, Settings, Shields, Password Manager, Protection)"
+
+[dependencies]

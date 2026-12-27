@@ -1,0 +1,187 @@
+name: Pluto Multi-Platform Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "pluto-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  desktop-core:
+    name: Desktop Core (${{ matrix.os }} - ${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: pluto.exe
+            ai_bin: pluto-ai.exe
+            out_bin: pluto-windows-x64.exe
+            out_ai: pluto-ai-windows-x64.exe
+            artifact_name: core-windows-x64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: pluto
+            ai_bin: pluto-ai
+            out_bin: pluto-macos-arm64
+            out_ai: pluto-ai-macos-arm64
+            artifact_name: core-macos-arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            bin: pluto
+            ai_bin: pluto-ai
+            out_bin: pluto-macos-x64
+            out_ai: pluto-ai-macos-x64
+            artifact_name: core-macos-x64
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: pluto
+            ai_bin: pluto-ai
+            out_bin: pluto-linux-x64
+            out_ai: pluto-ai-linux-x64
+            artifact_name: core-linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Test Rust workspace
+        working-directory: pluto
+        run: cargo test --workspace
+      - name: Build ultra-lightweight Pluto core & pluto-ai
+        working-directory: pluto
+        run: cargo build --release --target ${{ matrix.target }} --workspace
+      - name: Run core benchmarks
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: pluto
+        run: |
+          ./target/${{ matrix.target }}/release/pluto --bench
+          ./target/${{ matrix.target }}/release/pluto-ai --bench
+      - name: Stage binaries
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "pluto/target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ matrix.out_bin }}"
+          cp "pluto/target/${{ matrix.target }}/release/${{ matrix.ai_bin }}" "dist/${{ matrix.out_ai }}"
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+            cp "pluto/target/${{ matrix.target }}/release/libpluto_ffi.so" "dist/libpluto_ffi-linux-x64.so"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/*
+
+  desktop-webview:
+    name: Native OS WebView (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: pluto-webview.exe
+            out: pluto-webview-windows-x64.exe
+            artifact_name: webview-windows-x64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: pluto-webview
+            out: pluto-webview-macos-arm64
+            artifact_name: webview-macos-arm64
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: pluto-webview
+            out: pluto-webview-linux-x64
+            artifact_name: webview-linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Linux WebKitGTK deps
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev
+      - name: Build upstream Brave adblock-rust adapter
+        working-directory: pluto/integrations/pluto-brave-adapter
+        run: cargo build --release
+      - name: Build native OS WebView shell
+        working-directory: pluto/integrations/pluto-webview
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Stage WebView binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "pluto/integrations/pluto-webview/target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ matrix.out }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/*
+
+  android-and-tv:
+    name: Android & Android TV APK (JNI Rust Core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install cargo-ndk and Android NDK
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+          cargo install cargo-ndk
+      - name: Build libpluto_ffi.so for ARM64, ARMv7, and x86_64
+        working-directory: pluto
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o mobile/android/app/src/main/jniLibs \
+            build --release -p pluto-ffi
+      - name: Assemble Android & Android TV APK
+        working-directory: pluto/mobile/android
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew && ./gradlew assembleRelease; else gradle assembleRelease; fi
+          mkdir -p ../../../dist
+          cp app/build/outputs/apk/release/*.apk ../../../dist/pluto-android-and-tv.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-and-tv-apk
+          path: dist/*
+
+  publish-prerelease:
+    name: Attach All OS Builds to GitHub Pre-Release
+    if: startsWith(github.ref, 'refs/tags/pluto-v')
+    needs: [desktop-core, desktop-webview, android-and-tv]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: |
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+      - name: Upload assets to GitHub Pre-Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" release-assets/* --clobber
+          else
+            gh release create "${{ github.ref_name }}" release-assets/* \
+              --prerelease \
+              --title "Pluto ${{ github.ref_name }}" \
+              --generate-notes
+          fi

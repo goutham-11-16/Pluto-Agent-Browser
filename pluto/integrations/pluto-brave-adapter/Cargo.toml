@@ -1,0 +1,11 @@
+[package]
+name = "pluto-brave-adapter"
+version = "2.0.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Optional upstream brave/adblock-rust (0.14) adapter built in CI for full EasyList/uBO FlatBuffers parity"
+
+# Note: intentionally kept outside offline default workspace members because crates.io
+# may be unavailable in air-gapped environments. Built in GitHub Actions with `cargo build --manifest-path`.
+[dependencies]
+adblock = "0.14"

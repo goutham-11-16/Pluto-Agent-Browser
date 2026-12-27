@@ -1,0 +1,12 @@
+[package]
+name = "pluto-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "C-ABI and Android JNI bridge exposing Pluto Rust core to Android, Android TV, macOS, Windows, and Linux hosts"
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+pluto-core = { path = "../pluto-core" }

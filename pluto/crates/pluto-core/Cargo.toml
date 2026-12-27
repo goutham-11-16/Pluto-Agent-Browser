@@ -1,0 +1,12 @@
+[package]
+name = "pluto-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core browser state machine, tab hibernation, omnibox, settings, onboarding, history, bookmarks, and security integration for Pluto"
+
+[dependencies]
+pluto-theme = { path = "../pluto-theme" }
+pluto-shields = { path = "../pluto-shields" }
+pluto-vault = { path = "../pluto-vault" }
+pluto-protection = { path = "../pluto-protection" }

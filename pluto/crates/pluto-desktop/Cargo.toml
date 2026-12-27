@@ -1,0 +1,15 @@
+[package]
+name = "pluto-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ultra-lightweight native Rust desktop host for Pluto (Windows, macOS, Linux)"
+
+[[bin]]
+name = "pluto"
+path = "src/main.rs"
+
+[dependencies]
+pluto-core = { path = "../pluto-core" }
+pluto-agent = { path = "../pluto-agent" }
+pluto-ui = { path = "../pluto-ui" }

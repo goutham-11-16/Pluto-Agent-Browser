@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pluto — Fast, Light, Private Rust Browser</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/pluto-mark.svg">
+  <style>/*__PLUTO_CSS__*/</style>
+  <!--__PLUTO_BOOTSTRAP__-->
+</head>
+<body class="mode-dark material-glass">
+  <div class="glass-backdrop"></div>
+  <div class="shell">
+    <!-- Tab strip -->
+    <header class="tabstrip">
+      <div class="brand-chip" id="btn-home" title="Pluto New Tab">
+        <!--__PLUTO_MARK__-->
+        <span>Pluto</span>
+      </div>
+      <div class="tabs" id="tab-list"></div>
+      <button class="icon-btn" id="btn-new-tab" title="New Tab"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="icon-btn" id="btn-onboarding-open" title="Startup Setup"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></button>
+      <button class="icon-btn" id="btn-view-settings" title="Settings"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.25.4-1.51 1z"/></svg></button>
+    </header>
+
+    <!-- Omnibox & Shields bar -->
+    <nav class="navbar">
+      <button class="icon-btn" id="btn-nav-newtab" title="Home"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg></button>
+      <div class="omnibox">
+        <svg class="ui-ico" style="color:var(--pluto-success);" viewBox="0 0 24 24" aria-label="HTTPS-Only Protection"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <input id="omnibox-input" type="text" placeholder="Search with Brave or enter web address..." spellcheck="false" autocomplete="off">
+        <button class="shield-pill" id="btn-view-protection" title="Pluto Shields (Brave Core-compatible)">
+          <svg class="ui-ico" style="width:13px;height:13px;" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.4 9.4-8 10-4.6-.6-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span id="nav-blocked-count">0</span>
+        </button>
+      </div>
+      <button class="pill-btn" id="btn-view-agent" title="Teach Mode & AI MCP"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v2a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"/><circle cx="9.5" cy="11.5" r="1"/><circle cx="14.5" cy="11.5" r="1"/></svg> Teach &amp; AI</button>
+      <button class="pill-btn" id="btn-view-vault" title="Password Manager"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M17 5l2 2M14 8l2 2"/></svg> Vault</button>
+      <button class="pill-btn" id="btn-view-tv" title="Toggle Android TV D-Pad Mode"><svg class="ui-ico" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg> TV</button>
+    </nav>
+
+    <!-- Views -->
+    <main class="viewport">
+      <!-- New Tab View -->
+      <section class="view active" id="view-newtab">
+        <div class="ntp-top">
+          <div class="glass-card ntp-stats">
+            <div class="stat"><strong id="stat-blocked">0</strong><span>Trackers &amp; ads blocked</span></div>
+            <div class="stat"><strong id="stat-bandwidth">0 KB</strong><span>Bandwidth saved</span></div>
+            <div class="stat"><strong id="stat-time">0.0 s</strong><span>Time saved</span></div>
+            <div class="stat"><strong id="stat-https">0</strong><span>HTTPS upgrades</span></div>
+          </div>
+          <div class="ntp-clock">
+            <div class="time" id="ntp-time">12:00 PM</div>
+            <div class="date" id="ntp-date">Sunday, December 27</div>
+          </div>
+        </div>
+
+        <div class="ntp-center">
+          <div class="ntp-logo">
+            <!--__PLUTO_LOGO__-->
+            <h1>Pluto</h1>
+            <p>Speed • Liquid Glass UI • One Browser — powered by Rust</p>
+          </div>
+          <div class="glass-card ntp-search">
+            <span>⌕</span>
+            <input id="ntp-search-input" type="text" placeholder="Search privately or enter a URL..." spellcheck="false">
+            <button class="pill-btn primary" id="btn-ntp-go">Go</button>
+          </div>
+          <div class="dial-grid" id="dial-grid"></div>
+          <div class="platform-strip">
+            <span class="chip">Windows • WebView2</span>
+            <span class="chip">macOS • WKWebView</span>
+            <span class="chip">Linux • WebKitGTK</span>
+            <span class="chip">Android • JNI Rust</span>
+            <span class="chip">Android TV • D-Pad</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings View -->
+      <section class="view" id="view-settings">
+        <div class="split">
+          <aside class="glass-card nav-list">
+            <button class="nav-item active" data-pane="pane-appearance">✦ Appearance &amp; Glass</button>
+            <button class="nav-item" data-pane="pane-shields">🛡 Shields &amp; AdBlock</button>
+            <button class="nav-item" data-pane="pane-privacy">🔒 Protection &amp; Privacy</button>
+            <button class="nav-item" data-pane="pane-startup">⚡ Startup &amp; Speed</button>
+            <button class="nav-item" data-pane="pane-about">🪐 About Pluto</button>
+          </aside>
+
+          <div class="glass-card">
+            <div class="pane" id="pane-appearance">
+              <h2 class="section-title">Appearance &amp; Liquid Glass</h2>
+              <p class="section-sub">Theme palette and glass backdrop materials adapted directly from Rustyfiles.</p>
+              <div class="setting-group">
+                <div class="setting-row">
+                  <div><h4>Color Theme</h4><p>Dark, Light, or pure OLED Black for phones and TVs</p></div>
+                  <div class="seg-group" id="theme-mode-group">
+                    <button class="seg-btn active" data-mode="dark">Dark</button>
+                    <button class="seg-btn" data-mode="light">Light</button>
+                    <button class="seg-btn" data-mode="black">OLED Black</button>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div><h4>Background Material</h4><p>Rustyfiles backdrop material rendered across chrome &amp; cards</p></div>
+                  <div class="seg-group" id="material-group">
+                    <button class="seg-btn active" data-material="glass">Glass</button>
+                    <button class="seg-btn" data-material="acrylic">Acrylic</button>
+                    <button class="seg-btn" data-material="mica">Mica</button>
+                    <button class="seg-btn" data-material="micaalt">Mica Alt</button>
+                    <button class="seg-btn" data-material="solid">Solid</button>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div><h4>Surface Glass Opacity</h4><p>Adjust translucency over your desktop wallpaper or aura</p></div>
+                  <input type="range" id="opacity-slider" min="0.12" max="0.90" step="0.02" value="0.50">
+                </div>
+                <div class="setting-row" style="flex-direction:column; align-items:stretch;">
+                  <div><h4>Import Rustyfiles <code>theme.toml</code></h4><p>Paste any Rustyfiles community palette to override colors live</p></div>
+                  <textarea class="field" id="custom-toml-input" placeholder="[dark]&#10;accent = &quot;#88C0D0&quot;"></textarea>
+                  <div><button class="pill-btn primary" id="btn-apply-toml">Apply Theme TOML</button></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-shields" style="display:none;">
+              <h2 class="section-title">Shields &amp; Ad Blocking</h2>
+              <p class="section-sub">Brave Core (<code>adblock-rust</code>) compatible rule engine: <strong id="rule-count">0</strong> network rules + <strong id="cosmetic-count">0</strong> cosmetic filters.</p>
+              <div class="setting-group">
+                <div class="setting-row">
+                  <div><h4>Shields Level</h4><p>Block ads, cross-site trackers, crypto-miners &amp; cookie banners</p></div>
+                  <div class="seg-group" id="shields-mode-group">
+                    <button class="seg-btn" data-shields="off">Off</button>
+                    <button class="seg-btn active" data-shields="standard">Standard</button>
+                    <button class="seg-btn" data-shields="aggressive">Aggressive</button>
+                  </div>
+                </div>
+                <div class="setting-row" style="flex-direction:column; align-items:stretch;">
+                  <div><h4>Add Custom ABP / uBO Rule</h4><p>Supports <code>||domain^</code>, <code>@@||allow^</code>, <code>$third-party</code>, and <code>##.selector</code></p></div>
+                  <div style="display:flex; gap:8px;">
+                    <input class="field" id="custom-rule-input" style="flex:1;" placeholder="||ads.example.com^$third-party">
+                    <button class="pill-btn primary" id="btn-add-rule">Add Rule</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-privacy" style="display:none;">
+              <h2 class="section-title">Protection &amp; Privacy</h2>
+              <p class="section-sub">Defense-in-depth protections enforced inside Rust before pages load.</p>
+              <div class="setting-group">
+                <div class="setting-row"><div><h4>HTTPS-Only Mode</h4><p>Upgrade insecure HTTP requests automatically (skips localhost/LAN)</p></div><label class="liquid-switch"><input type="checkbox" id="opt-https" checked><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>Strip Tracking Parameters</h4><p>Remove <code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>, <code>msclkid</code> from URLs</p></div><label class="liquid-switch"><input type="checkbox" id="opt-params" checked><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>Phishing &amp; Homograph Guard</h4><p>Block dangerous schemes &amp; warn on punycode / <code>@</code> spoofing URLs</p></div><label class="liquid-switch"><input type="checkbox" id="opt-phishing" checked><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>Anti-Fingerprinting Shield</h4><p>Block tracking beacons &amp; advertise Global Privacy Control (GPC)</p></div><label class="liquid-switch"><input type="checkbox" id="opt-fp" checked><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>Block Third-Party Cookies</h4><p>Isolate cross-site tracking storage per top-level domain</p></div><label class="liquid-switch"><input type="checkbox" id="opt-cookies" checked><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>DNS-over-HTTPS (DoH)</h4><p>Encrypt DNS queries against ISP snooping</p></div>
+                  <select class="field" id="opt-doh">
+                    <option value="cloudflare">Cloudflare (1.1.1.1)</option>
+                    <option value="quad9">Quad9 (Malware blocking)</option>
+                    <option value="mullvad">Mullvad (No-log)</option>
+                    <option value="nextdns">NextDNS</option>
+                    <option value="off">Off (System DNS)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-startup" style="display:none;">
+              <h2 class="section-title">Startup, Speed &amp; Search</h2>
+              <p class="section-sub">Ultra-low RAM architecture with automatic idle tab hibernation.</p>
+              <div class="setting-group">
+                <div class="setting-row"><div><h4>Memory Saver (Tab Hibernation)</h4><p>Put inactive background tabs to sleep automatically</p></div><label class="liquid-switch"><input type="checkbox" id="opt-memsaver" checked><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>Default Search Engine</h4><p>Private search used by the Pluto omnibox</p></div>
+                  <select class="field" id="opt-search">
+                    <option value="brave">Brave Search</option>
+                    <option value="duckduckgo">DuckDuckGo</option>
+                    <option value="startpage">Startpage</option>
+                    <option value="kagi">Kagi</option>
+                    <option value="google">Google</option>
+                  </select>
+                </div>
+                <div class="setting-row"><div><h4>Android TV / 10-Foot Focus Mode</h4><p>Enlarged UI with bright cyan D-pad remote focus rings</p></div><label class="liquid-switch"><input type="checkbox" id="opt-tv"><span class="track"></span></label></div>
+                <div class="setting-row"><div><h4>Replay Startup Onboarding</h4><p>Walk through Pluto's welcome setup wizard again</p></div><button class="pill-btn" id="btn-replay-onb">Open Wizard</button></div>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-about" style="display:none;">
+              <h2 class="section-title">About Pluto</h2>
+              <p class="section-sub">Clean Rust core • Zero bundled Chromium • Five platforms, one browser.</p>
+              <div class="setting-group">
+                <div class="setting-row"><div><h4>Version</h4><p id="about-version">Pluto 2.0.0 (Rust Core)</p></div><span class="chip">MIT License</span></div>
+                <div class="setting-row"><div><h4>Desktop Targets</h4><p>Windows (WebView2), macOS (WKWebView), Linux (WebKitGTK)</p></div><span class="chip">~3–8 MB</span></div>
+                <div class="setting-row"><div><h4>Mobile &amp; TV Targets</h4><p>Android &amp; Android TV sharing <code>libpluto_ffi.so</code> via JNI</p></div><span class="chip">ARM64 / x86_64</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Protection & Shields Inspector View -->
+      <section class="view" id="view-protection">
+        <div class="glass-card" style="margin-bottom:16px;">
+          <h2 class="section-title">🛡 Pluto Shields &amp; Protection Tester</h2>
+          <p class="section-sub">Test any request URL live against Pluto's Brave Core–compatible Rust adblocker, tracker disabler, HTTPS upgrader, and phishing guard.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input class="field" id="test-url-input" style="flex:2; min-width:240px;" value="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js">
+            <input class="field" id="test-source-input" style="flex:1; min-width:160px;" value="https://news.example.com">
+            <select class="field" id="test-type-input">
+              <option value="script">script</option>
+              <option value="image">image</option>
+              <option value="xhr">xhr</option>
+              <option value="subdocument">iframe</option>
+              <option value="document">document</option>
+            </select>
+            <button class="pill-btn primary" id="btn-test-url">Check Request</button>
+          </div>
+          <div class="verdict-box" id="test-verdict">Click "Check Request" to inspect through Rust Shields + Protection.</div>
+        </div>
+
+        <div class="grid-2">
+          <div class="glass-card">
+            <h3 style="font-size:15px; margin-bottom:10px;">Quick Preset Tests</h3>
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              <button class="pill-btn" data-sample="https://www.google-analytics.com/analytics.js">Tracker: google-analytics.com</button>
+              <button class="pill-btn" data-sample="https://coinhive.com/lib/coinhive.min.js">Miner: coinhive.com</button>
+              <button class="pill-btn" data-sample="http://example.com/item?id=1&utm_source=x&fbclid=y">HTTP + Tracking Params</button>
+              <button class="pill-btn" data-sample="https://xn--pple-43d.com/login">Homograph Warning (Punycode)</button>
+            </div>
+          </div>
+          <div class="glass-card">
+            <h3 style="font-size:15px; margin-bottom:10px;">Live Session Telemetry</h3>
+            <div class="grid-2" style="gap:10px;">
+              <div class="stat"><strong id="prot-ads">0</strong><span>Ads &amp; cookies blocked</span></div>
+              <div class="stat"><strong id="prot-trackers">0</strong><span>Trackers blocked</span></div>
+              <div class="stat"><strong id="prot-miners">0</strong><span>Crypto-miners blocked</span></div>
+              <div class="stat"><strong id="prot-params">0</strong><span>URL params stripped</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Encrypted Password Manager View -->
+      <section class="view" id="view-vault">
+        <div class="glass-card" id="vault-locked-panel">
+          <h2 class="section-title">🔑 Pluto Password Vault</h2>
+          <p class="section-sub">Zero-cloud encrypted vault protected by PBKDF2-HMAC-SHA256 + ChaCha20 + HMAC-SHA256 Encrypt-then-MAC.</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; max-width:520px;">
+            <input class="field" id="vault-master-input" type="password" style="flex:1;" placeholder="Master password (min 8 chars)">
+            <button class="pill-btn primary" id="btn-vault-unlock">Unlock / Create Vault</button>
+          </div>
+        </div>
+
+        <div id="vault-unlocked-panel" style="display:none;">
+          <div class="grid-2" style="margin-bottom:16px;">
+            <div class="glass-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="font-size:15px;">Add Credential</h3>
+                <button class="pill-btn danger" id="btn-vault-lock">Lock Vault</button>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <input class="field" id="cred-title" placeholder="Title (e.g. GitHub)">
+                <input class="field" id="cred-origin" placeholder="Origin (e.g. https://github.com)">
+                <input class="field" id="cred-user" placeholder="Username or email">
+                <div style="display:flex; gap:6px;">
+                  <input class="field" id="cred-pass" type="text" style="flex:1;" placeholder="Password">
+                  <button class="pill-btn" id="btn-gen-pw">Generate</button>
+                </div>
+                <div class="strength-bar"><div class="strength-fill" id="pw-strength-fill"></div></div>
+                <button class="pill-btn primary" id="btn-cred-save">Save Encrypted Login</button>
+              </div>
+            </div>
+            <div class="glass-card">
+              <h3 style="font-size:15px; margin-bottom:10px;">CSPRNG Password Generator</h3>
+              <label style="font-size:12px; color:var(--pluto-text-2);">Length: <strong id="gen-len-label">20</strong></label>
+              <input type="range" id="gen-len" min="12" max="48" value="20" style="width:100%; margin:8px 0 12px;">
+              <div style="display:flex; gap:8px;">
+                <input class="field" id="gen-output" readonly style="flex:1; font-family:ui-monospace,monospace;">
+                <button class="pill-btn primary" id="btn-gen-copy">Copy</button>
+              </div>
+            </div>
+          </div>
+          <div class="glass-card">
+            <h3 style="font-size:15px; margin-bottom:10px;">Saved Logins</h3>
+            <div id="vault-entries" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Teach Mode & AI Agent (MCP + @eN Snapshots) View -->
+      <section class="view" id="view-agent">
+        <div class="glass-card" style="margin-bottom:12px; padding:14px 18px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px;">
+            <div style="min-width:0; flex:1;">
+              <h2 class="section-title" style="margin-bottom:2px;">Teach Mode &amp; AI Agent Bridge</h2>
+              <p class="section-sub" style="margin-bottom:8px;">Record repeatable <code>.pluto-flow.json</code> workflows, emit compact <code>@eN</code> snapshots (<code>agent-browser</code> style), and connect MCP agents via headless <code>pluto-ai</code>.</p>
+            </div>
+            <span class="chip" id="teach-status-chip" style="flex-shrink:0; margin-top:2px;">Idle</span>
+          </div>
+          <div class="setting-row" style="padding:9px 12px;">
+            <p style="font-size:11.5px; color:var(--pluto-text-2);"><strong style="color:var(--pluto-text);">Human-Safe Policy:</strong> Secrets (passwords, OTP/2FA, cards) are auto-redacted; CAPTCHAs, verification checks &amp; payment confirmations always trigger <code>pause_for_human</code>.</p>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="glass-card" style="padding:14px 18px;">
+            <h3 style="font-size:14.5px; margin-bottom:8px;">Teach Mode (Record &amp; Replay)</h3>
+            <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <input class="field" id="teach-flow-name" style="flex:1; min-width:140px;" value="My Taught Flow" placeholder="Workflow name">
+              <button class="pill-btn primary" id="btn-teach-start">Start Teaching</button>
+              <button class="pill-btn danger" id="btn-teach-stop" style="display:none;">Stop &amp; Save</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="pill-btn" id="btn-teach-add-nav">+ Navigate Step</button>
+              <button class="pill-btn" id="btn-teach-add-human">+ Pause for Human</button>
+              <button class="pill-btn primary" id="btn-flow-run-demo">Run Demo Flow</button>
+            </div>
+            <div class="verdict-box" id="flow-output">Click "Run Demo Flow" to test step replay and human handoff on CAPTCHA/OTP/payment.</div>
+          </div>
+
+          <div class="glass-card" style="padding:14px 18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h3 style="font-size:14.5px;">Compact AI Snapshot (<code>@eN</code>)</h3>
+              <button class="pill-btn" id="btn-refresh-snap">Refresh</button>
+            </div>
+            <div class="verdict-box" id="agent-snap-box" style="max-height:132px; overflow-y:auto; margin-top:0;">Click Refresh to emit the token-efficient accessibility tree.</div>
+          </div>
+        </div>
+
+        <div class="glass-card" style="padding:14px 18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
+            <div>
+              <h3 style="font-size:14.5px;">Headless AI-Only Binary (<code>pluto-ai</code>) — MCP Config</h3>
+              <p style="font-size:11.5px; color:var(--pluto-text-2);">Claude Desktop, Cursor, Antigravity, or VS Code MCP stdio config.</p>
+            </div>
+            <button class="pill-btn" id="btn-copy-mcp">Copy Config</button>
+          </div>
+          <div class="verdict-box" id="mcp-config-box" style="margin-top:0; padding:8px 12px;">{"mcpServers":{"pluto-ai":{"command":"pluto-ai","args":["--mcp"]}}}</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Startup Onboarding Wizard -->
+  <div class="onboarding-overlay" id="onboarding-overlay">
+    <div class="onboarding-card">
+      <div class="onb-header">
+        <!--__PLUTO_LOGO__-->
+        <div>
+          <h2 style="font-size:21px; font-weight:700;">Welcome to Pluto</h2>
+          <p style="font-size:12.5px; color:var(--pluto-text-2);">Your ultra-lightweight Rust browser</p>
+        </div>
+      </div>
+
+      <div class="onb-step" data-step="0">
+        <p style="font-size:13.5px; line-height:1.55; color:var(--pluto-text-2); margin-bottom:14px;">
+          Built in clean Rust with zero bundled Chromium bloat. Experience instant startup, Rustyfiles Liquid Glass aesthetics, Brave Core–compatible ad blocking, encrypted passwords, and one unified browser across Windows, macOS, Linux, Android, and Android TV.
+        </p>
+        <div class="grid-2" style="gap:10px;">
+          <div class="setting-row"><div><h4>⚡ Native Speed</h4><p>Sub-millisecond Rust core</p></div></div>
+          <div class="setting-row"><div><h4>🛡 Brave-Grade Shields</h4><p>Ads, trackers &amp; miners blocked</p></div></div>
+        </div>
+      </div>
+
+      <div class="onb-step" data-step="1" style="display:none;">
+        <h3 style="font-size:15px; margin-bottom:8px;">Choose Your Glass Look</h3>
+        <p style="font-size:12px; color:var(--pluto-text-2); margin-bottom:12px;">Switches update live behind this wizard.</p>
+        <div class="seg-group" style="margin-bottom:12px;" id="onb-theme-group">
+          <button class="seg-btn active" data-mode="dark">Dark Glass</button>
+          <button class="seg-btn" data-mode="light">Light Glass</button>
+          <button class="seg-btn" data-mode="black">OLED Black</button>
+        </div>
+        <div class="seg-group" id="onb-material-group">
+          <button class="seg-btn active" data-material="glass">Glass</button>
+          <button class="seg-btn" data-material="acrylic">Acrylic</button>
+          <button class="seg-btn" data-material="mica">Mica</button>
+          <button class="seg-btn" data-material="solid">Solid</button>
+        </div>
+      </div>
+
+      <div class="onb-step" data-step="2" style="display:none;">
+        <h3 style="font-size:15px; margin-bottom:10px;">Protection Level</h3>
+        <div class="seg-group" id="onb-shields-group" style="margin-bottom:14px;">
+          <button class="seg-btn active" data-shields="standard">Standard (Recommended)</button>
+          <button class="seg-btn" data-shields="aggressive">Aggressive</button>
+        </div>
+        <p style="font-size:12.5px; color:var(--pluto-text-2);">
+          HTTPS-Only upgrades, tracking query parameter stripping, anti-fingerprinting GPC, and Cloudflare DoH are enabled automatically. You can unlock your encrypted Password Vault anytime from the top bar.
+        </p>
+      </div>
+
+      <div class="onb-dots">
+        <span class="onb-dot active"></span>
+        <span class="onb-dot"></span>
+        <span class="onb-dot"></span>
+      </div>
+      <div class="onb-actions">
+        <button class="pill-btn" id="onb-skip">Skip</button>
+        <div style="display:flex; gap:8px;">
+          <button class="pill-btn" id="onb-back" style="display:none;">Back</button>
+          <button class="pill-btn primary" id="onb-next">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script>/*__PLUTO_JS__*/</script>
+</body>
+</html>

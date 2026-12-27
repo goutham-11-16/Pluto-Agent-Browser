@@ -1,175 +1,211 @@
 <div align="center">
-  <img src="docs/assets/Pluto.svg" width="160" alt="Pluto Agent Browser Logo">
-  <h1>🪐 Pluto Agent Browser</h1>
-  <h3>The AI-Native, Ultra-Fast Autonomous Chromium Browser</h3>
-  <p><i>Execute web automation tasks at unprecedented speeds with integrated visual glow signals, stealth adblocking, and multi-model intelligence.</i></p>
+  <img src="docs/assets/pluto-icon.png" width="124" alt="Pluto Browser Logo">
+  <h1>Pluto</h1>
+  <h3><strong>One Browser. Human &amp; AI. Pure Rust.</strong></h3>
+  <p><i>Ultra-lightweight, private, Liquid Glass browser for Windows, macOS, Linux, Android, and Android TV — paired with a <strong>437 KB</strong> headless AI runtime (<code>pluto-ai</code>).</i></p>
 
   <p>
-    <a href="#-performance-benchmarks"><img src="https://img.shields.io/badge/Speed-Sub--5s%20Warm%20Execution-brightgreen?style=for-the-badge&logo=lightning" alt="Speed"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License"></a>
-    <a href="#-tech-stack"><img src="https://img.shields.io/badge/Stack-Electron%20%7C%20FastAPI%20%7C%20Browser--Use-purple?style=for-the-badge" alt="Tech Stack"></a>
-    <a href="#-getting-started"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-orange?style=for-the-badge" alt="Platform"></a>
+    <a href="https://github.com/goutham-11-16/Pluto-Agent-Browser/releases"><img src="https://img.shields.io/github/v/release/goutham-11-16/Pluto-Agent-Browser?include_prereleases&style=for-the-badge&color=60CDFF&label=Release" alt="Release"></a>
+    <img src="https://img.shields.io/badge/Core-Rust%202024%20(Zero%20Deps)-orange?style=for-the-badge&logo=rust" alt="Rust">
+    <img src="https://img.shields.io/badge/pluto-642%20KB-brightgreen?style=for-the-badge" alt="pluto binary size">
+    <img src="https://img.shields.io/badge/pluto--ai-437%20KB-4F8EF7?style=for-the-badge" alt="pluto-ai binary size">
+    <a href="https://github.com/goutham-11-16/Pluto-Agent-Browser/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22"><img src="https://img.shields.io/github/issues/goutham-11-16/Pluto-Agent-Browser/good%20first%20issue?style=for-the-badge&color=7057ff&label=Good%20First%20Issues" alt="Good First Issues"></a>
+    <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License">
+  </p>
+
+  <p>
+    <a href="#screenshots">Screenshots</a> •
+    <a href="#benchmarks">Benchmarks</a> •
+    <a href="#dual-mode-human--ai">Dual-Mode AI &amp; MCP</a> •
+    <a href="#quick-start">Quick Start</a> •
+    <a href="#platforms">5 Platforms</a> •
+    <a href="CONTRIBUTING.md">Contribute</a>
   </p>
 </div>
 
 ---
 
-## 🌟 Highlights
+## Screenshots
 
-Pluto Agent Browser is a next-generation desktop web browser built from the ground up for **agentic web interaction**. By combining a native Electron multi-tab shell with a high-performance Python FastAPI backend and a tuned `browser-use` CDP controller, Pluto allows AI agents to browse, interact, and solve complex web workflows side-by-side with humans.
+### New Tab — Rustyfiles Liquid Glass Chrome
+Dark Liquid Glass surfaces ported from [`gelenmedya/rustyfiles`](https://github.com/gelenmedya/rustyfiles) with live Brave Core–compatible Shields counters, HTTPS upgrade telemetry, single-row Speed Dial, and inline SVG icons.
 
-### Key Capabilities
+<p align="center">
+  <img src="docs/assets/pluto-newtab.png" alt="Pluto 2.0 New Tab Dashboard (Linux x86_64)" width="90%">
+</p>
 
-- ⚡ **Antigravity-Level Speed Mode**: Sub-5-second execution on routine tasks through $O(1)$ context window pruning (`max_history_items=6`), zero-wait hydration handling, and parallel CDP pre-flights.
-- 🔵 **Active Control Glow Signal**: Real-time visual feedback with an animated blue gradient aura when the AI agent takes control of the screen. Toggleable in user settings.
-- 🛡️ **Stealth Shields & Built-in Adblocker**: Native integration of Ghostery/uBlock adblocking engine to prevent tracking scripts, reduce DOM bloat, and improve agent navigation speed.
-- 🧠 **Multi-Model Intelligence**: Seamless switching between `ChatBrowserUse`, `Claude 3.5/4.6`, `Gemini 2.5/3.5`, `OpenAI GPT-4o`, and local LLMs via `Ollama`.
-- 🧰 **Extensible Skill System**: Built-in support for specialized skills (e.g. Canva design recreation, CodeChef module automation, and custom workflow scripts).
+### Teach Mode & AI Agent Bridge (`@eN` Snapshots + `pluto-ai` MCP)
+Record human workflows into `.pluto-flow.json`, inspect compact `@eN` accessibility trees, and connect Claude Desktop, Cursor, Antigravity, or VS Code straight to `pluto-ai --mcp`.
 
----
+<p align="center">
+  <img src="docs/assets/pluto-teach-ai.png" alt="Pluto 2.0 Teach Mode and AI Agent Bridge (Linux x86_64)" width="90%">
+</p>
 
-## 📸 Screenshots
-
-### Agent Sidebar Interface
-Interact with the browser side-by-side with the AI assistant, featuring live telemetry logs and performance metrics.
-
-![Agent Sidebar Workspace](docs/assets/google_page_1784528812034.png)
-
----
-
-## 🚀 Performance Benchmarks
-
-Pluto incorporates an aggressive time-complexity optimization pipeline to eliminate latency drivers (DOM bloat, DNS fallback delays, event-loop starvation, and redundant LLM roundtrips):
-
-| Metric | Standard Mode | Fast Mode (Antigravity Speed) | Optimization Applied |
-|---|---|---|---|
-| **Context Complexity** | $O(N)$ (Full History) | **$O(1)$ (`max_history_items=6`)** | Strict step history pruning |
-| **Screenshot Size** | Full Resolution | **Resized ($800 \times 500$)** | 4× image token payload reduction |
-| **Navigation Overhead** | 5s sleep + tab scan | **Instant IPC routing** | Electron same-tab bypass |
-| **Cold Start ("open google")** | ~45–60s | **~9.95s** | Parallel CDP pre-flight + async scanning |
-| **Warm Repeat Task** | ~30s | **~4.73s** | Persistent CDP connection pool |
+### Android TV Leanback Banner
+<p align="center">
+  <img src="docs/assets/pluto-tv-banner.png" alt="Pluto Android TV Leanback Banner" width="320">
+</p>
 
 ---
 
-## 🛠️ Architecture
+## Why Pluto 2.0?
+
+Pluto 1.x (`pluto-browser/`) bundled Electron + Chromium + Python (~150 MB+ installer, hundreds of MB idle RAM). **Pluto 2.0** replaces it with a **zero-dependency Rust workspace (`pluto/`)** that reuses each operating system's native WebView and splits AI automation into its own microscopic headless binary:
+
+- **Rustyfiles Liquid Glass Theme** (`pluto-theme`): Dark (`#202020` wash, `#60CDFF` accent), Light (`#F3F3F3` wash, `#005FB8` accent), OLED Black, `Glass` / `Acrylic` / `Mica` / `Mica Alt` / `Solid` backdrop materials, capsule switches, and live `theme.toml` import.
+- **Brave Core–Compatible Shields** (`pluto-shields`): EasyList / EasyPrivacy / uBO / hosts matcher (`||domain^`, `@@||allow^`, `$script`, `$third-party`, `$domain=`, `$important`, `$badfilter`, cosmetic `##` CSS), plus optional upstream `adblock 0.14` FlatBuffers adapter (`pluto/integrations/pluto-brave-adapter`).
+- **Protection Layer** (`pluto-protection`): HTTPS-Only upgrades (skipping localhost/LAN), tracking query-param stripping (`utm_*`, `fbclid`, `gclid`, `msclkid`, etc.), dangerous scheme blocking, punycode/`@`-spoof phishing warnings, DoH presets (Cloudflare, Quad9, Mullvad, NextDNS), and GPC/DNT/beacon anti-fingerprinting script.
+- **Encrypted Password Vault** (`pluto-vault`): Offline credential vault powered by FIPS 180-4 SHA-256, RFC 2104 HMAC-SHA256, RFC 8018 PBKDF2-HMAC-SHA256 (100,000 iterations), RFC 8439 ChaCha20 + HMAC-SHA256 Encrypt-then-MAC, constant-time tag checks, volatile key zeroization, CSPRNG password generator, and strength/reuse auditing.
+- **Startup Onboarding & Speed** (`pluto-core` + `pluto-ui`): 3-step live-preview onboarding wizard, automatic idle tab hibernation (Memory Saver), 10-foot Android TV D-pad focus mode, and persistent `pluto.conf` settings.
+
+---
+
+## Benchmarks
+
+Measured directly on **Linux x86_64 (Ubuntu 24.04)** using `cargo build --release --workspace` (`opt-level = "z"`, fat LTO, `panic = "abort"`, stripped).
+
+> **Note:** Core RSS measurements exclude OS WebView renderer processes (`WebView2`, `WKWebView`, `WebKitGTK`, Android `WebView`), which add memory per open web page.
+
+| Metric | `pluto` (Human Core) | `pluto-ai` (Headless AI) | `libpluto_ffi.so` (Android/TV JNI) |
+| --- | :---: | :---: | :---: |
+| **Stripped Binary Size** | **642 KB** | **437 KB** | **478 KB** |
+| **Cold Boot** | **0.14 ms** | **0.12 ms** | — |
+| **Idle Core Process RSS** | **1.48 MB** | **1.18 MB** | — |
+| **Shields Check (10k reqs)** | **1.35 µs / req** | — | — |
+| **`@eN` Snapshot (1k runs)** | — | **12.13 µs** | — |
+| **MCP JSON-RPC (1k runs)** | — | **16.33 µs** | — |
+| **Embedded UI Payload** | **66.4 KB** | **0 KB (no GUI)** | — |
+| **SVG Vector Logo** | **3.1 KB** *(down from 5.4 MB)* | — | — |
+
+---
+
+## Dual-Mode: Human + AI
+
+Inspired by [`vercel-labs/agent-browser`](https://github.com/vercel-labs/agent-browser), [`microsoft/playwright-mcp`](https://github.com/microsoft/playwright-mcp), and [`browser-use/browser-use`](https://github.com/browser-use/browser-use):
+
+| Capability | Pattern | Command / Location |
+| --- | --- | --- |
+| **Compact `@eN` Snapshots** | `agent-browser` style | `pluto-ai snapshot -i` / `pluto-ai open <url>` |
+| **MCP JSON-RPC 2.0 Server** | `playwright-mcp` style | `pluto-ai --mcp` (12 tools over stdio) |
+| **Guardrails & `ActionResult`** | `browser-use` style | `allowed_domains`, `max_steps`, secret redaction |
+| **Teach / Learn Mode** | Human-safe RPA | Record & replay `.pluto-flow.json` inside `Teach & AI` |
+
+### Drop-In MCP Config (Claude Desktop / Cursor / Antigravity / VS Code)
+```json
+{
+  "mcpServers": {
+    "pluto-ai": {
+      "command": "pluto-ai",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+### Human-Safe Automation Policy
+Pluto **never** spoofs identity to defeat bot checks or bypasses CAPTCHAs/anti-bot gates. During Teach Mode recording and AI replay:
+- Passwords, OTP/2FA codes, CVVs, card numbers, and tokens are **automatically redacted** (`[REDACTED]` / `{{var}}`).
+- Login, CAPTCHA, OTP/2FA, and payment steps automatically trigger **`pause_for_human`** checkpoints so the human finishes sensitive actions safely.
+
+---
+
+## Architecture
 
 ```mermaid
-graph TD
-    A[Electron Main Process] <-->|IPC / CDP Port 9222| B[Chromium BrowserView Tabs]
-    A <-->|HTTP / SSE Port 18420| C[FastAPI Backend Server]
-    C <-->|Browser-Use Engine| D[CDP Controller & Session Pool]
-    D <-->|WebSocket| B
-    C <-->|Async API Calls| E[LLM Providers / ChatBrowserUse]
-    A <-->|Adblock Engine| F[Ghostery / uBlock Shields]
+flowchart TD
+  A["pluto-core (Rust, Zero Deps)"] --> B["pluto-theme (Rustyfiles Glass)"]
+  A --> C["pluto-shields (Brave-Compatible AdBlock)"]
+  A --> D["pluto-vault (ChaCha20 + HMAC-SHA256 EtM)"]
+  A --> E["pluto-protection (HTTPS-Only, DoH, Phishing)"]
+  A --> F["pluto-agent (@eN, Teach Flows, MCP)"]
+  A --> G["pluto-desktop (642 KB) + pluto-ui"]
+  A --> H["pluto-webview (WebView2 / WKWebView / WebKitGTK)"]
+  A --> I["pluto-ffi (478 KB JNI) → Android & Android TV"]
+  F --> J["pluto-ai (437 KB Headless MCP Binary)"]
 ```
-
-- **Frontend**: Electron shell with customizable sidebar tabs, dark theme, adblocker shields, and animated glow signal.
-- **Backend API**: Python FastAPI server providing streaming SSE endpoints for agent steps and model control.
-- **Agent Engine**: Customized `browser-use` framework optimized for CDP target focus and fastDOM traversal.
 
 ---
 
-## 📦 Getting Started
+## Platforms
 
-### Prerequisites
+| Platform | Runtime | CI Artifact (`pluto-release.yml`) |
+| --- | --- | --- |
+| **Windows** (x64) | WebView2 + Rust core + `pluto-ai.exe` | `pluto-windows-x64.exe` & `pluto-webview-windows-x64` |
+| **macOS** (ARM64 & x64) | WKWebView + Rust core + `pluto-ai` | `pluto-macos-arm64`, `pluto-macos-x64`, `pluto-webview-macos-arm64` |
+| **Linux** (x64) | WebKitGTK + Rust core + `pluto-ai` | `pluto-linux-x64`, `pluto-ai-linux-x64`, `libpluto_ffi-linux-x64.so` |
+| **Android** (ARM64/ARMv7/x86_64) | System `WebView` + `libpluto_ffi.so` JNI | `pluto-android-and-tv-apk` |
+| **Android TV** | Same unified APK (`LEANBACK_LAUNCHER`, D-pad) | `pluto-android-and-tv-apk` |
 
-- **Python**: `>= 3.11` (Python 3.12 recommended)
-- **Package Manager**: [`uv`](https://github.com/astral-sh/uv) (recommended) or `pip`
-- **Node.js**: `>= 18.0`
+---
 
-### Installation
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/goutham-11-16/Pluto-Agent-Browser.git
-   cd Pluto-Agent-Browser
-   ```
-
-2. **Set up Python environment**:
-   ```bash
-   uv venv --python 3.12
-   # On Windows (PowerShell):
-   .venv\Scripts\activate
-   # On macOS/Linux:
-   source .venv/bin/activate
-
-   uv sync
-   ```
-
-3. **Install Desktop Shell dependencies**:
-   ```bash
-   cd pluto-browser
-   npm install
-   ```
-
-4. **Configure API Keys**:
-   Create a `.env` file in the project root directory:
-   ```env
-   BROWSER_USE_API_KEY=your_key_here
-   # Optional fallback keys:
-   GOOGLE_API_KEY=your_google_key
-   OPENAI_API_KEY=your_openai_key
-   ANTHROPIC_API_KEY=your_anthropic_key
-   ```
-
-### Running Pluto Agent Browser
-
-Start the desktop browser application in development mode:
+## Quick Start
 
 ```bash
-cd pluto-browser
-npm start
+# 1. Clone & run tests (zero external crates required — builds offline!)
+git clone https://github.com/goutham-11-16/Pluto-Agent-Browser.git
+cd Pluto-Agent-Browser/pluto
+cargo test --workspace
+
+# 2. Build stripped release binaries
+cargo build --release --workspace
+
+# 3. Launch human browser UI
+./target/release/pluto --open
+
+# 4. Run headless AI runtime
+./target/release/pluto-ai snapshot -i
+./target/release/pluto-ai flow demo
+./target/release/pluto-ai --bench
 ```
 
-This automatically launches the Electron shell and spawns the FastAPI backend server on `http://127.0.0.1:18420`.
-
-### 📦 Building Windows Application (.EXE)
-
-You can build a standalone Windows Installer executable (`.exe`) or a single-file Portable executable (`.exe`) using `electron-builder`:
-
+### Android & Android TV Build
 ```bash
-cd pluto-browser
-
-# Build NSIS Installer (.exe)
-npm run dist
-
-# Build Single-File Portable Application (.exe)
-npm run dist:portable
+cd pluto
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+  -o mobile/android/app/src/main/jniLibs \
+  build --release -p pluto-ffi
+cd mobile/android
+gradle assembleRelease
 ```
 
-The output executables are generated in `pluto-browser/dist/`:
-- 📥 **Installer**: `dist/Pluto Agent Browser Setup 1.0.0.exe`
-- ⚡ **Portable App**: `dist/Pluto Agent Browser 1.0.0.exe`
-- 📂 **Unpacked Binary**: `dist/win-unpacked/Pluto Agent Browser.exe`
+### Native OS WebView Build (Windows / macOS / Linux)
+```bash
+cargo build --release --manifest-path pluto/integrations/pluto-brave-adapter/Cargo.toml
+cargo build --release --manifest-path pluto/integrations/pluto-webview/Cargo.toml
+```
 
 ---
 
-## ⚙️ Configuration & Fast Mode
+## Roadmap
 
-You can configure execution parameters directly in **Settings → Pluto AI**:
-
-- 🚀 **Fast Mode**: Enables sub-5-second execution with flash reasoning, low-detail screenshots, and $O(1)$ history pruning.
-- 💡 **Agent Control Glow**: Toggles the glowing blue border when the agent takes over screen interaction.
-- 🎯 **Max Steps**: Set maximum step limits per task (Default: `25`).
-- 🤖 **Model Selection**: Switch dynamically between `ChatBrowserUse`, Claude, Gemini, OpenAI, or local models.
-
----
-
-## 📜 License & Open Source Attribution
-
-Pluto Agent Browser is open-source software licensed under the **[MIT License](LICENSE)**.
-
-### Credits & Acknowledgments
-Pluto is built upon and incorporates work from the following open-source projects:
-
-- **[Browser-Use](https://github.com/browser-use/browser-use)** — Core browser automation engine and agent framework (MIT License).
-- **[Electron](https://github.com/electron/electron)** — Cross-platform desktop application framework (MIT License).
-- **[Ghostery Adblocker Electron](https://github.com/ghostery/adblocker)** — High-performance adblocking & tracking protection engine (MPL-2.0 / MIT License).
-- **[FastAPI](https://github.com/fastapi/fastapi)** & **[Pydantic](https://github.com/pydantic/pydantic)** — Backend server API and data validation (MIT License).
+- [x] Zero-dependency Rust core (`pluto-theme`, `pluto-shields`, `pluto-vault`, `pluto-protection`, `pluto-core`)
+- [x] Crisp vector Pluto logo (`3.1 KB`) + multi-platform icons & Android TV banner
+- [x] Rustyfiles Liquid Glass UI, onboarding wizard, Settings, Shields tester & Vault
+- [x] Dual-Mode Human + AI (`pluto-agent`, `pluto-ai` headless MCP binary, Teach Mode `.pluto-flow.json`)
+- [x] Unified Android & Android TV Leanback Kotlin/JNI scaffold
+- [x] 5-platform GitHub Actions release matrix (`pluto-release.yml`)
+- [ ] Live EasyList / EasyPrivacy filter list auto-updater
+- [ ] Wire full bidirectional IPC between `pluto-ui` and `pluto-webview`
+- [ ] Rustyfiles `theme.toml` preset gallery (Nord, Catppuccin, Solarized, Tokyo Night)
+- [ ] Password Vault encrypted backup & CSV importer (Chrome / Bitwarden)
+- [ ] Android TV 10-foot D-pad speed-dial home grid
+- [ ] Playwright JSON trace → `.pluto-flow.json` importer
 
 ---
 
-<div align="center">
-  <sub>Built with ❤️ by the Pluto Agent Browser community.</sub>
-</div>
-<!-- run `browser-use skill install` to register the skill -->
+## Contributing
+
+Contributions are **very welcome**! Start here:
+
+1. Check **[`good first issue`](https://github.com/goutham-11-16/Pluto-Agent-Browser/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22)** for small, scoped starter tasks.
+2. Read **[CONTRIBUTING.md](CONTRIBUTING.md)** and **[SECURITY.md](SECURITY.md)**.
+3. Star the repo if you want to follow Pluto's road to **one tiny Rust browser for every screen and every AI agent**.
+
+---
+
+## Credits & License
+
+- Liquid Glass theme palette & material design tokens inspired by [`gelenmedya/rustyfiles`](https://github.com/gelenmedya/rustyfiles) (MIT).
+- Adblock filter syntax compatibility inspired by [`brave/adblock-rust`](https://github.com/brave/adblock-rust) (MPL-2.0).
+- Dual-mode AI conventions inspired by [`vercel-labs/agent-browser`](https://github.com/vercel-labs/agent-browser), [`microsoft/playwright-mcp`](https://github.com/microsoft/playwright-mcp), and [`browser-use/browser-use`](https://github.com/browser-use/browser-use).
+- Released under the [MIT License](LICENSE). Legacy Pluto 1.x prototype files remain in `pluto-browser/` and `browser_use/` for reference.

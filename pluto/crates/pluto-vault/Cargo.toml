@@ -1,0 +1,8 @@
+[package]
+name = "pluto-vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Encrypted zero-dependency Password Manager vault for Pluto (PBKDF2-HMAC-SHA256 + ChaCha20 + HMAC-SHA256 EtM)"
+
+[dependencies]

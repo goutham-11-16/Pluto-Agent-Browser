@@ -1,0 +1,8 @@
+[package]
+name = "pluto-protection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HTTPS-only upgrades, phishing/homograph detection, tracking parameter stripping, DoH config, and fingerprint shields for Pluto"
+
+[dependencies]

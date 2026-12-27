@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pluto-theme",
+    "crates/pluto-shields",
+    "crates/pluto-vault",
+    "crates/pluto-protection",
+    "crates/pluto-core",
+    "crates/pluto-agent",
+    "crates/pluto-ui",
+    "crates/pluto-ffi",
+    "crates/pluto-desktop",
+    "crates/pluto-ai",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.release-fast]
+inherits = "release"
+opt-level = 3

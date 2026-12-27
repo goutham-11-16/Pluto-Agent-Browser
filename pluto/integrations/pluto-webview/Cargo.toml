@@ -1,0 +1,13 @@
+[package]
+name = "pluto-webview"
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+description = "Native OS WebView desktop shell for Pluto (Windows WebView2, macOS WKWebView, Linux WebKitGTK) — zero bundled Chromium"
+
+# Built in GitHub Actions release matrix for Windows, macOS, and Linux.
+[dependencies]
+pluto-core = { path = "../../crates/pluto-core" }
+pluto-ui = { path = "../../crates/pluto-ui" }
+tao = "0.33"
+wry = "0.51"
