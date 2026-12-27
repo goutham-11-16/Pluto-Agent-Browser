@@ -146,10 +146,10 @@
       }
     }
 
-    // Bookmarks speed dial
+    // Bookmarks speed dial (capped at 6 tiles on NTP so layout stays crisp on 1 row)
     const dial = $('dial-grid');
     dial.innerHTML = '';
-    (state.bookmarks || []).forEach((b) => {
+    (state.bookmarks || []).slice(0, 6).forEach((b) => {
       const a = document.createElement('a');
       a.className = 'dial-tile';
       a.href = b.url;
