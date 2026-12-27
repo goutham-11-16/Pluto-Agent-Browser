@@ -108,6 +108,7 @@ body.agent-active .shell::after {
   color: var(--pluto-text); font-weight: 500;
 }
 .tab.sleeping { opacity: 0.62; font-style: italic; }
+.tab.incognito { border-color: rgba(167, 139, 250, 0.35); background: rgba(124, 92, 255, 0.14); }
 .tab-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab-badge { font-size: 10px; opacity: 0.75; }
 .tab-close {
@@ -122,6 +123,7 @@ body.agent-active .shell::after {
   color: var(--pluto-text-2); cursor: pointer; font-size: 14px;
   transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.12s;
 }
+.icon-btn:disabled { opacity: 0.32; cursor: default; pointer-events: none; }
 .icon-btn:hover { background: var(--pluto-hover); border-color: var(--pluto-border); color: var(--pluto-text); }
 .icon-btn:active { transform: scale(0.95); }
 .icon-btn.active { background: var(--pluto-tile-hover); border-color: var(--pluto-selection-border, rgba(96,205,255,0.5)); color: var(--pluto-accent); }

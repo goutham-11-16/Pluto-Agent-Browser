@@ -349,7 +349,7 @@ pub fn run_workflow(
         }
 
         if step.kind == StepKind::Navigate {
-            let target = interpolate(&step.target, vars);
+            let target = interpolate_url(&step.target, vars);
             let resolved = engine.resolve_omnibox(&target);
             if !workflow.is_domain_allowed(&resolved) {
                 results.push(ActionResult {
@@ -441,6 +441,25 @@ pub fn interpolate(template: &str, vars: &BTreeMap<String, String>) -> String {
     let mut out = template.to_string();
     for (k, v) in vars {
         out = out.replace(&format!("{{{{{k}}}}}"), v);
+    }
+    out
+}
+
+/// Replace `{{var}}` placeholders inside URLs, percent-encoding spaces and reserved chars.
+pub fn interpolate_url(template: &str, vars: &BTreeMap<String, String>) -> String {
+    let mut out = template.to_string();
+    for (k, v) in vars {
+        let mut enc = String::with_capacity(v.len());
+        for b in v.bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                enc.push(b as char);
+            } else if b == b' ' {
+                enc.push('+');
+            } else {
+                enc.push_str(&format!("%{b:02X}"));
+            }
+        }
+        out = out.replace(&format!("{{{{{k}}}}}"), &enc);
     }
     out
 }

@@ -8,10 +8,12 @@
 //! Plus **Teach / Learn Mode** (`.pluto-flow.json`) where humans demonstrate repeatable workflows
 //! once and Pluto replays them fast while pausing cleanly at login, OTP, CAPTCHA, or payment steps.
 
+pub mod html_parser;
 pub mod mcp;
 pub mod snapshot;
 pub mod workflow;
 
+pub use html_parser::{extract_readable_text, parse_html_snapshot};
 pub use mcp::{AgentSession, handle_mcp_line};
 pub use snapshot::{A11yNode, PageSnapshot, is_human_gate_label, is_sensitive_label, snapshot_active_tab};
 pub use workflow::{ActionResult, FlowStep, RunReport, StepKind, TeachRecorder, Workflow, run_workflow};
@@ -88,5 +90,42 @@ mod tests {
 
         let run = handle_mcp_line(r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"pluto_flow_run","arguments":{"index":0}}}"#, &mut engine, &mut session).unwrap();
         assert!(run.contains("paused_for_human"));
+        assert!(run.contains("q=rust+browser"));
+    }
+
+    #[test]
+    fn html_parser_and_mcp_dogfood_regressions() {
+        let html = r#"
+            <html><head><title>Login Portal</title><script>alert(1)</script></head>
+            <body>
+              <h1>Sign In</h1>
+              <a href="/docs">Documentation</a>
+              <input id="pw" type="password" placeholder="Account Password" value="nope">
+              <div class="cf-turnstile" data-sitekey="abc"></div>
+              <button id="go">Submit</button>
+            </body></html>
+        "#;
+        let snap = parse_html_snapshot("https://portal.example.com/login", html, 2);
+        assert_eq!(snap.title, "Login Portal");
+        let txt = snap.to_compact_text(true);
+        assert!(txt.contains("https://portal.example.com/docs"));
+        assert!(txt.contains("[sensitive]"));
+        assert!(!txt.contains("nope"));
+        assert!(txt.contains("[HUMAN_GATE]"));
+
+        let mut engine = PlutoEngine::new(None);
+        let mut session = AgentSession::new();
+        handle_mcp_line(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"browser_navigate","arguments":{"url":"https://github.com/rust-lang/rust"}}}"#, &mut engine, &mut session);
+        let click_tb = handle_mcp_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"browser_click","arguments":{"ref":"@e1"}}}"#, &mut engine, &mut session).unwrap();
+        assert!(click_tb.contains("Focused textbox"));
+
+        handle_mcp_line(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"browser_tabs","arguments":{"action":"open","url":"https://crates.io"}}}"#, &mut engine, &mut session);
+        let closed = handle_mcp_line(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"browser_tabs","arguments":{"action":"close","id":2}}}"#, &mut engine, &mut session).unwrap();
+        assert!(closed.contains("Closed tab 2"));
+        assert_eq!(engine.tabs.len(), 1);
+
+        let back = handle_mcp_line(r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"browser_navigate_back","arguments":{}}}"#, &mut engine, &mut session).unwrap();
+        assert!(back.contains("Back -> pluto://newtab"));
+        assert_eq!(engine.tabs[0].title, "New Tab");
     }
 }

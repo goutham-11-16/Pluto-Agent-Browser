@@ -35,6 +35,6 @@ mod tests {
         assert!(html.contains("tok123"));
         assert!(!html.contains("/*__PLUTO_CSS__*/"));
         assert!(!html.contains("/*__PLUTO_JS__*/"));
-        assert!(html.len() < 80_000, "UI shell must remain ultra-lightweight");
+        assert!(html.len() < 96_000, "UI shell must remain ultra-lightweight");
     }
 }

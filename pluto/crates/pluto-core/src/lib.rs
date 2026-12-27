@@ -239,6 +239,7 @@ pub struct PlutoEngine {
     pub shields: ShieldsEngine,
     pub vault: Option<PasswordVault>,
     pub tabs: Vec<Tab>,
+    pub recently_closed: Vec<Tab>,
     pub active_tab_id: u64,
     pub history: Vec<HistoryEntry>,
     pub bookmarks: Vec<Bookmark>,
@@ -289,11 +290,12 @@ impl PlutoEngine {
             Bookmark { title: "MDN Docs".into(), url: "https://developer.mozilla.org".into(), folder: "Speed Dial".into() },
         ];
 
-        Self {
+        let mut engine = Self {
             settings,
             shields,
             vault: None,
             tabs: vec![initial_tab],
+            recently_closed: Vec::new(),
             active_tab_id: 1,
             history: Vec::new(),
             bookmarks,
@@ -301,7 +303,11 @@ impl PlutoEngine {
             params_stripped: 0,
             next_tab_id: 2,
             data_dir,
+        };
+        if engine.settings.restore_session {
+            engine.load_session();
         }
+        engine
     }
 
     pub fn vault_path(&self) -> Option<PathBuf> {
@@ -319,6 +325,161 @@ impl PlutoEngine {
         fs::create_dir_all(dir).map_err(|e| format!("failed to create data dir: {e}"))?;
         fs::write(dir.join("pluto.conf"), self.settings.serialize())
             .map_err(|e| format!("failed to write settings: {e}"))
+    }
+
+    /// Persist tabs, active tab, back/forward history, bookmarks, and browsing history.
+    /// Allows consecutive `pluto-ai` CLI calls AND desktop restarts to behave like Chrome.
+    pub fn save_session(&self) -> Result<(), String> {
+        let Some(ref dir) = self.data_dir else {
+            return Ok(());
+        };
+        fs::create_dir_all(dir).map_err(|e| format!("failed to create data dir: {e}"))?;
+        let mut out = String::new();
+        out.push_str(&format!("active={}\n", self.active_tab_id));
+        out.push_str(&format!("next={}\n", self.next_tab_id));
+        out.push_str(&format!("https_upgrades={}\n", self.https_upgrades));
+        out.push_str(&format!("params_stripped={}\n", self.params_stripped));
+        for tab in &self.tabs {
+            if tab.incognito {
+                continue;
+            }
+            let back = tab.back_stack.iter().map(|s| escape_field(s)).collect::<Vec<_>>().join(",");
+            let fwd = tab.forward_stack.iter().map(|s| escape_field(s)).collect::<Vec<_>>().join(",");
+            out.push_str(&format!(
+                "tab\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                tab.id,
+                tab.pinned,
+                tab.sleeping,
+                tab.blocked_count,
+                escape_field(&tab.title),
+                escape_field(&tab.url),
+                format!("{back}|{fwd}")
+            ));
+        }
+        for tab in &self.recently_closed {
+            out.push_str(&format!(
+                "closed\t{}\t{}\t{}\n",
+                tab.pinned,
+                escape_field(&tab.title),
+                escape_field(&tab.url)
+            ));
+        }
+        for b in &self.bookmarks {
+            out.push_str(&format!(
+                "bookmark\t{}\t{}\t{}\n",
+                escape_field(&b.folder),
+                escape_field(&b.title),
+                escape_field(&b.url)
+            ));
+        }
+        let start_hist = self.history.len().saturating_sub(200);
+        for h in &self.history[start_hist..] {
+            out.push_str(&format!(
+                "history\t{}\t{}\t{}\n",
+                h.visited_at,
+                escape_field(&h.title),
+                escape_field(&h.url)
+            ));
+        }
+        fs::write(dir.join("session.tsv"), out).map_err(|e| format!("failed to save session: {e}"))
+    }
+
+    pub fn load_session(&mut self) {
+        let Some(ref dir) = self.data_dir else {
+            return;
+        };
+        let Ok(text) = fs::read_to_string(dir.join("session.tsv")) else {
+            return;
+        };
+        let mut loaded_tabs = Vec::new();
+        let mut loaded_closed = Vec::new();
+        let mut loaded_bookmarks = Vec::new();
+        let mut loaded_history = Vec::new();
+        let mut active_id = self.active_tab_id;
+        let mut next_id = self.next_tab_id;
+        let now = unix_now();
+
+        for line in text.lines() {
+            if let Some(v) = line.strip_prefix("active=") {
+                if let Ok(n) = v.parse::<u64>() { active_id = n; }
+            } else if let Some(v) = line.strip_prefix("next=") {
+                if let Ok(n) = v.parse::<u64>() { next_id = n.max(2); }
+            } else if let Some(v) = line.strip_prefix("https_upgrades=") {
+                if let Ok(n) = v.parse::<u64>() { self.https_upgrades = n; }
+            } else if let Some(v) = line.strip_prefix("params_stripped=") {
+                if let Ok(n) = v.parse::<u64>() { self.params_stripped = n; }
+            } else if let Some(rest) = line.strip_prefix("tab\t") {
+                let cols: Vec<&str> = rest.split('\t').collect();
+                if cols.len() >= 7
+                    && let Ok(id) = cols[0].parse::<u64>()
+                {
+                    let (back_s, fwd_s) = cols[6].split_once('|').unwrap_or(("", ""));
+                    let back_stack = back_s.split(',').filter(|s| !s.is_empty()).map(unescape_field).collect();
+                    let forward_stack = fwd_s.split(',').filter(|s| !s.is_empty()).map(unescape_field).collect();
+                    loaded_tabs.push(Tab {
+                        id,
+                        pinned: parse_bool(cols[1], false),
+                        sleeping: parse_bool(cols[2], false),
+                        blocked_count: cols[3].parse().unwrap_or(0),
+                        title: unescape_field(cols[4]),
+                        url: unescape_field(cols[5]),
+                        back_stack,
+                        forward_stack,
+                        incognito: false,
+                        last_active_at: now,
+                    });
+                }
+            } else if let Some(rest) = line.strip_prefix("closed\t") {
+                let cols: Vec<&str> = rest.split('\t').collect();
+                if cols.len() >= 3 {
+                    loaded_closed.push(Tab {
+                        id: 0,
+                        pinned: parse_bool(cols[0], false),
+                        sleeping: false,
+                        blocked_count: 0,
+                        title: unescape_field(cols[1]),
+                        url: unescape_field(cols[2]),
+                        back_stack: Vec::new(),
+                        forward_stack: Vec::new(),
+                        incognito: false,
+                        last_active_at: now,
+                    });
+                }
+            } else if let Some(rest) = line.strip_prefix("bookmark\t") {
+                let cols: Vec<&str> = rest.split('\t').collect();
+                if cols.len() >= 3 {
+                    loaded_bookmarks.push(Bookmark {
+                        folder: unescape_field(cols[0]),
+                        title: unescape_field(cols[1]),
+                        url: unescape_field(cols[2]),
+                    });
+                }
+            } else if let Some(rest) = line.strip_prefix("history\t") {
+                let cols: Vec<&str> = rest.split('\t').collect();
+                if cols.len() >= 3 {
+                    loaded_history.push(HistoryEntry {
+                        visited_at: cols[0].parse().unwrap_or(0),
+                        title: unescape_field(cols[1]),
+                        url: unescape_field(cols[2]),
+                    });
+                }
+            }
+        }
+
+        if !loaded_tabs.is_empty() {
+            self.tabs = loaded_tabs;
+            self.active_tab_id = if self.tabs.iter().any(|t| t.id == active_id) {
+                active_id
+            } else {
+                self.tabs[0].id
+            };
+            self.next_tab_id = next_id.max(self.tabs.iter().map(|t| t.id + 1).max().unwrap_or(2));
+        }
+        self.recently_closed = loaded_closed;
+        if !loaded_bookmarks.is_empty() {
+            self.bookmarks = loaded_bookmarks;
+        }
+        self.history = loaded_history;
     }
 
     pub fn save_vault(&self) -> Result<(), String> {
@@ -358,18 +519,120 @@ impl PlutoEngine {
         id
     }
 
+    pub fn switch_tab(&mut self, id: u64) -> bool {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
+            tab.sleeping = false;
+            tab.last_active_at = unix_now();
+            self.active_tab_id = id;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn toggle_pin_tab(&mut self, id: u64) -> bool {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
+            tab.pinned = !tab.pinned;
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn close_tab(&mut self, id: u64) -> bool {
         if self.tabs.len() <= 1 {
             return false;
         }
-        let before = self.tabs.len();
-        self.tabs.retain(|t| t.id != id);
-        if self.active_tab_id == id
-            && let Some(first) = self.tabs.last()
-        {
-            self.active_tab_id = first.id;
+        if let Some(idx) = self.tabs.iter().position(|t| t.id == id) {
+            let removed = self.tabs.remove(idx);
+            if !removed.incognito && removed.url != "pluto://newtab" {
+                self.recently_closed.push(removed);
+                if self.recently_closed.len() > 10 {
+                    self.recently_closed.remove(0);
+                }
+            }
+            if self.active_tab_id == id {
+                let fallback = idx.min(self.tabs.len() - 1);
+                self.active_tab_id = self.tabs[fallback].id;
+            }
+            return true;
         }
-        self.tabs.len() < before
+        false
+    }
+
+    /// Reopen the most recently closed tab (`Ctrl+Shift+T`).
+    pub fn reopen_closed_tab(&mut self) -> Option<u64> {
+        let mut tab = self.recently_closed.pop()?;
+        tab.id = self.next_tab_id;
+        self.next_tab_id += 1;
+        tab.last_active_at = unix_now();
+        let id = tab.id;
+        self.tabs.push(tab);
+        self.active_tab_id = id;
+        Some(id)
+    }
+
+    pub fn back_tab(&mut self, id: u64) -> Option<String> {
+        let tab = self.tabs.iter_mut().find(|t| t.id == id)?;
+        let prev = tab.back_stack.pop()?;
+        tab.forward_stack.push(tab.url.clone());
+        tab.url = prev.clone();
+        tab.title = short_title(&prev);
+        tab.last_active_at = unix_now();
+        Some(prev)
+    }
+
+    pub fn forward_tab(&mut self, id: u64) -> Option<String> {
+        let tab = self.tabs.iter_mut().find(|t| t.id == id)?;
+        let next = tab.forward_stack.pop()?;
+        tab.back_stack.push(tab.url.clone());
+        tab.url = next.clone();
+        tab.title = short_title(&next);
+        tab.last_active_at = unix_now();
+        Some(next)
+    }
+
+    pub fn reload_tab(&mut self, id: u64) -> Option<String> {
+        let tab = self.tabs.iter_mut().find(|t| t.id == id)?;
+        tab.sleeping = false;
+        tab.last_active_at = unix_now();
+        Some(tab.url.clone())
+    }
+
+    pub fn is_bookmarked(&self, url: &str) -> bool {
+        let u = url.trim().trim_end_matches('/');
+        self.bookmarks.iter().any(|b| b.url.trim_end_matches('/') == u)
+    }
+
+    pub fn toggle_bookmark(&mut self, title: &str, url: &str) -> bool {
+        let clean_url = url.trim();
+        if clean_url.is_empty() || clean_url.starts_with("pluto://") {
+            return false;
+        }
+        if let Some(idx) = self
+            .bookmarks
+            .iter()
+            .position(|b| b.url.trim_end_matches('/') == clean_url.trim_end_matches('/'))
+        {
+            self.bookmarks.remove(idx);
+            false
+        } else {
+            let label = if title.trim().is_empty() {
+                short_title(clean_url)
+            } else {
+                title.trim().to_string()
+            };
+            self.bookmarks.push(Bookmark {
+                title: label,
+                url: clean_url.to_string(),
+                folder: "Bookmarks".to_string(),
+            });
+            true
+        }
+    }
+
+    pub fn clear_history(&mut self) {
+        self.history.clear();
     }
 
     pub fn navigate_tab(&mut self, id: u64, input: &str) -> UrlInspection {
@@ -476,14 +739,17 @@ impl PlutoEngine {
             .iter()
             .map(|t| {
                 format!(
-                    "{{\"id\":{},\"title\":\"{}\",\"url\":\"{}\",\"pinned\":{},\"incognito\":{},\"sleeping\":{},\"blockedCount\":{}}}",
+                    "{{\"id\":{},\"title\":\"{}\",\"url\":\"{}\",\"pinned\":{},\"incognito\":{},\"sleeping\":{},\"blockedCount\":{},\"canBack\":{},\"canForward\":{},\"isBookmarked\":{}}}",
                     t.id,
                     json_escape(&t.title),
                     json_escape(&t.url),
                     t.pinned,
                     t.incognito,
                     t.sleeping,
-                    t.blocked_count
+                    t.blocked_count,
+                    !t.back_stack.is_empty(),
+                    !t.forward_stack.is_empty(),
+                    self.is_bookmarked(&t.url)
                 )
             })
             .collect();
@@ -499,6 +765,20 @@ impl PlutoEngine {
                 )
             })
             .collect();
+        let history_json: Vec<String> = self
+            .history
+            .iter()
+            .rev()
+            .take(50)
+            .map(|h| {
+                format!(
+                    "{{\"title\":\"{}\",\"url\":\"{}\",\"visitedAt\":{}}}",
+                    json_escape(&h.title),
+                    json_escape(&h.url),
+                    h.visited_at
+                )
+            })
+            .collect();
         let vault_unlocked = self.vault.as_ref().is_some_and(PasswordVault::is_unlocked);
         let vault_count = self.vault.as_ref().map_or(0, PasswordVault::len);
         format!(
@@ -508,9 +788,9 @@ impl PlutoEngine {
                 "\"httpsOnly\":{},\"stripParams\":{},\"phishingGuard\":{},\"fingerprintShield\":{},",
                 "\"blockThirdPartyCookies\":{},\"webrtcShield\":{},\"doh\":\"{}\",",
                 "\"memorySaver\":{},\"sleepAfterSecs\":{},\"tvMode\":{},",
-                "\"httpsUpgrades\":{},\"paramsStripped\":{},",
+                "\"httpsUpgrades\":{},\"paramsStripped\":{},\"recentlyClosedCount\":{},",
                 "\"vaultExists\":{},\"vaultUnlocked\":{},\"vaultCount\":{},",
-                "\"activeTabId\":{},\"stats\":{},\"theme\":{},\"tabs\":[{}],\"bookmarks\":[{}]}}"
+                "\"activeTabId\":{},\"stats\":{},\"theme\":{},\"tabs\":[{}],\"bookmarks\":[{}],\"history\":[{}]}}"
             ),
             PLUTO_NAME,
             PLUTO_VERSION,
@@ -532,6 +812,7 @@ impl PlutoEngine {
             self.settings.tv_mode,
             self.https_upgrades,
             self.params_stripped,
+            self.recently_closed.len(),
             self.vault_exists(),
             vault_unlocked,
             vault_count,
@@ -539,9 +820,28 @@ impl PlutoEngine {
             self.shields.stats.to_json(),
             theme_json,
             tabs_json.join(","),
-            bookmarks_json.join(",")
+            bookmarks_json.join(","),
+            history_json.join(",")
         )
     }
+}
+
+fn escape_field(s: &str) -> String {
+    s.replace('%', "%25")
+        .replace('\t', "%09")
+        .replace('\n', "%0A")
+        .replace('\r', "%0D")
+        .replace(',', "%2C")
+        .replace('|', "%7C")
+}
+
+fn unescape_field(s: &str) -> String {
+    s.replace("%7C", "|")
+        .replace("%2C", ",")
+        .replace("%0D", "\r")
+        .replace("%0A", "\n")
+        .replace("%09", "\t")
+        .replace("%25", "%")
 }
 
 /// Platform default configuration directory (`~/.config/pluto`, `%APPDATA%\Pluto`, macOS Application Support).
@@ -662,5 +962,37 @@ mod tests {
         assert!(engine.tabs.iter().find(|t| t.id == bg).unwrap().sleeping);
         assert!(!engine.tabs.iter().find(|t| t.id == fg).unwrap().sleeping);
         assert!(!engine.tabs.iter().find(|t| t.id == pinned).unwrap().sleeping);
+    }
+
+    #[test]
+    fn chrome_nav_reopen_bookmarks_and_session_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("pluto-core-test-{}", unix_now()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut engine = PlutoEngine::new(Some(dir.clone()));
+        engine.navigate_tab(1, "https://rust-lang.org");
+        engine.navigate_tab(1, "https://crates.io");
+        assert_eq!(engine.back_tab(1).as_deref(), Some("https://rust-lang.org"));
+        assert_eq!(engine.tabs[0].title, "rust-lang.org");
+        assert_eq!(engine.forward_tab(1).as_deref(), Some("https://crates.io"));
+        assert!(engine.toggle_bookmark("Crates", "https://crates.io"));
+        assert!(engine.is_bookmarked("https://crates.io"));
+
+        let inc = engine.open_tab("https://secret.example", true);
+        let hist_len_before = engine.history.len();
+        engine.navigate_tab(inc, "https://private.example");
+        assert_eq!(engine.history.len(), hist_len_before);
+        engine.close_tab(inc);
+
+        let closed = engine.open_tab("https://docs.rs", false);
+        assert!(engine.close_tab(closed));
+        let reopened = engine.reopen_closed_tab().unwrap();
+        assert_eq!(engine.tabs.iter().find(|t| t.id == reopened).unwrap().url, "https://docs.rs");
+
+        engine.save_session().unwrap();
+        let restored = PlutoEngine::new(Some(dir.clone()));
+        assert!(restored.is_bookmarked("https://crates.io"));
+        assert!(restored.tabs.iter().any(|t| t.url == "https://docs.rs"));
+        assert!(!restored.history.iter().any(|h| h.url.contains("private.example")));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

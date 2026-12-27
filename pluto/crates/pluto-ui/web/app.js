@@ -91,19 +91,27 @@
     $('cosmetic-count').textContent = state.cosmeticCount || 15;
     $('btn-view-protection').classList.toggle('off', state.shieldsMode === 'off');
 
-    // Tabs
+    // Tabs + active tab controls
     const tabList = $('tab-list');
     tabList.innerHTML = '';
+    const activeTab = (state.tabs || []).find((t) => t.id === state.activeTabId) || (state.tabs && state.tabs[0]);
+    if ($('btn-back')) $('btn-back').disabled = !(activeTab && activeTab.canBack);
+    if ($('btn-forward')) $('btn-forward').disabled = !(activeTab && activeTab.canForward);
+    if ($('btn-bookmark-star')) $('btn-bookmark-star').classList.toggle('active', Boolean(activeTab && activeTab.isBookmarked));
+    if (activeTab && document.activeElement !== $('omnibox-input')) {
+      $('omnibox-input').value = activeTab.url === 'pluto://newtab' ? '' : activeTab.url;
+    }
+
     (state.tabs || [{ id: 1, title: 'New Tab', url: 'pluto://newtab', sleeping: false, blockedCount: 0 }]).forEach((tab) => {
       const el = document.createElement('div');
-      el.className = `tab${tab.id === state.activeTabId ? ' active' : ''}${tab.sleeping ? ' sleeping' : ''}`;
-      el.innerHTML = `<span class="tab-title"></span>${tab.sleeping ? '<span class="tab-badge">zzZ</span>' : ''}<button class="tab-close" title="Close">×</button>`;
+      el.className = `tab${tab.id === state.activeTabId ? ' active' : ''}${tab.sleeping ? ' sleeping' : ''}${tab.incognito ? ' incognito' : ''}`;
+      el.innerHTML = `${tab.incognito ? '<span class="tab-badge">◐</span>' : ''}${tab.pinned ? '<span class="tab-badge">•</span>' : ''}<span class="tab-title"></span>${tab.sleeping ? '<span class="tab-badge">zzZ</span>' : ''}<button class="tab-close" title="Close (Ctrl+W)">×</button>`;
       el.querySelector('.tab-title').textContent = tab.title || 'New Tab';
-      el.addEventListener('click', (ev) => {
+      el.addEventListener('click', async (ev) => {
         if (ev.target.classList.contains('tab-close')) return;
-        state.activeTabId = tab.id;
-        $('omnibox-input').value = tab.url === 'pluto://newtab' ? '' : tab.url;
-        showView('view-newtab');
+        if (!boot.demo) state = await api('/api/tab/switch', { id: tab.id });
+        else state.activeTabId = tab.id;
+        showView(tab.url === 'pluto://history' ? 'view-history' : 'view-newtab');
         render();
       });
       el.querySelector('.tab-close').addEventListener('click', async () => {
@@ -117,6 +125,26 @@
       });
       tabList.appendChild(el);
     });
+
+    // History view items
+    const histEl = $('history-list');
+    if (histEl) {
+      histEl.innerHTML = '';
+      const rows = state.history || [];
+      if (!rows.length) {
+        histEl.innerHTML = '<p style="font-size:12.5px;color:var(--pluto-text-2);">No browsing history yet. Visit a site or press Ctrl+L to search.</p>';
+      } else {
+        rows.forEach((h) => {
+          const item = document.createElement('div');
+          item.className = 'vault-item';
+          item.innerHTML = `<div><strong style="font-size:13px;"></strong><div style="font-size:11.5px;color:var(--pluto-text-2);"></div></div><button class="pill-btn">Open</button>`;
+          item.querySelector('strong').textContent = h.title || h.url;
+          item.querySelector('div div').textContent = h.url;
+          item.querySelector('button').onclick = () => navigate(h.url);
+          histEl.appendChild(item);
+        });
+      }
+    }
 
     // Bookmarks speed dial
     const dial = $('dial-grid');
@@ -482,6 +510,45 @@
     if (navigator.clipboard) await navigator.clipboard.writeText($('mcp-config-box').textContent);
     toast('Copied pluto-ai MCP config');
   };
+
+  // Chrome-grade navigation controls & keyboard shortcuts
+  $('btn-back').onclick = async () => { if (!boot.demo) { state = await api('/api/tab/back', { id: state.activeTabId }); render(); } };
+  $('btn-forward').onclick = async () => { if (!boot.demo) { state = await api('/api/tab/forward', { id: state.activeTabId }); render(); } };
+  $('btn-reload').onclick = async () => { if (!boot.demo) { state = await api('/api/tab/reload', { id: state.activeTabId }); toast('Reloaded'); render(); } };
+  $('btn-bookmark-star').onclick = async () => {
+    if (!boot.demo) {
+      state = await api('/api/bookmark/toggle', {});
+      toast('Bookmark updated');
+      render();
+    }
+  };
+  $('btn-new-incognito').onclick = async () => {
+    if (!boot.demo) state = await api('/api/tab/open', { url: 'pluto://newtab', incognito: true });
+    showView('view-newtab');
+    toast('Incognito tab opened');
+    render();
+  };
+  $('btn-view-history').onclick = () => showView('view-history');
+  $('btn-reopen-tab').onclick = async () => {
+    if (!boot.demo) { state = await api('/api/tab/reopen', {}); toast('Reopened last closed tab'); render(); }
+  };
+  $('btn-clear-history').onclick = async () => {
+    if (!boot.demo) { state = await api('/api/history/clear', {}); toast('History cleared'); render(); }
+  };
+
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); $('omnibox-input').focus(); $('omnibox-input').select(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); $('btn-reopen-tab').click(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); $('btn-new-incognito').click(); }
+    else if (mod && e.key.toLowerCase() === 't') { e.preventDefault(); $('btn-new-tab').click(); }
+    else if (mod && e.key.toLowerCase() === 'w') { e.preventDefault(); if (!boot.demo) api('/api/tab/close', { id: state.activeTabId }).then((s) => { state = s; render(); }); }
+    else if (mod && e.key.toLowerCase() === 'r') { e.preventDefault(); $('btn-reload').click(); }
+    else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); $('btn-bookmark-star').click(); }
+    else if (mod && e.key.toLowerCase() === 'h') { e.preventDefault(); showView('view-history'); }
+    else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); $('btn-back').click(); }
+    else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); $('btn-forward').click(); }
+  });
 
   // Onboarding wizard controls
   $('onb-skip').onclick = async () => {

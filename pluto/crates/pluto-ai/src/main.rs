@@ -1,19 +1,32 @@
-//! `pluto-ai` — Tiny headless AI-only browser runtime (NO GUI, NO window, NO bundled Chromium).
+//! `pluto-ai` — Tiny stateful headless AI-only browser runtime (NO GUI, NO bundled Chromium).
 //!
-//! Designed specifically for LLMs, coding agents, and automated MCP workflows:
-//!   pluto-ai --mcp             Start MCP JSON-RPC 2.0 server on stdio (playwright-mcp style)
-//!   pluto-ai open <url>        Navigate & print compact @eN snapshot (agent-browser style)
-//!   pluto-ai snapshot [-i]     Print compact accessibility tree with @e1/@e2 refs
-//!   pluto-ai check <url>       Inspect URL against Brave-compatible Shields + Protection
-//!   pluto-ai flow demo         Run sample Teach workflow with automatic human-gate handoff
-//!   pluto-ai --bench           Measure cold boot, snapshot latency, MCP roundtrip & RSS
+//! Full Chrome-like persistent session (`session.tsv`) + `agent-browser` CLI + `playwright-mcp` stdio:
+//!   pluto-ai --mcp                     Start MCP JSON-RPC 2.0 server on stdio
+//!   pluto-ai open <url>                Navigate & persist session, print compact @eN snapshot
+//!   pluto-ai snapshot [-i]             Print current tab accessibility tree
+//!   pluto-ai click <@eN>               Click element ref (auto-pauses on human gates)
+//!   pluto-ai type <@eN> <text>         Type text (redacts sensitive fields)
+//!   pluto-ai back | forward | reload   Navigate tab history like Chrome
+//!   pluto-ai tabs                      List open tabs
+//!   pluto-ai newtab [url]              Open a new tab
+//!   pluto-ai tab <id>                  Switch active tab
+//!   pluto-ai close <id>                Close tab (saved for reopen)
+//!   pluto-ai reopen                    Reopen most recently closed tab
+//!   pluto-ai bookmarks | bookmark      List or toggle bookmark on current tab
+//!   pluto-ai history | clear-history   Inspect or clear browsing history
+//!   pluto-ai get url|title             Print current URL or title
+//!   pluto-ai parse-html <url> <file>   Parse real HTML file into compact @eN snapshot
+//!   pluto-ai check <url>               Inspect URL via Shields + Protection
+//!   pluto-ai flow demo                 Run sample Teach Mode flow with human handoff
+//!   pluto-ai --bench                   Measure cold boot, snapshot, MCP & RSS
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 
-use pluto_agent::{AgentSession, handle_mcp_line, run_workflow, snapshot_active_tab};
-use pluto_core::{PLUTO_VERSION, PlutoEngine, ResourceType, default_data_dir, pluto_protection};
+use pluto_agent::{AgentSession, handle_mcp_line, parse_html_snapshot, run_workflow, snapshot_active_tab};
+use pluto_core::{PLUTO_VERSION, PlutoEngine, ResourceType, default_data_dir, json_escape, pluto_protection};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -35,11 +48,62 @@ fn main() {
             let target = args.get(1).map(String::as_str).unwrap_or("pluto://newtab");
             let mut engine = PlutoEngine::new(Some(default_data_dir()));
             let insp = engine.navigate_tab(engine.active_tab_id, target);
+            let _ = engine.save_session();
             println!(
                 "# navigated -> {} (https_upgrade={}, stripped_params={}, threat={:?})",
                 insp.sanitized_url, insp.upgraded_https, insp.stripped_params, insp.threat
             );
             print!("{}", snapshot_active_tab(&engine).to_compact_text(true));
+        }
+        "click" => {
+            let r = args.get(1).map(String::as_str).unwrap_or("");
+            run_one_mcp("browser_click", &format!("{{\"ref\":\"{}\"}}", json_escape(r)));
+        }
+        "type" => {
+            let r = args.get(1).map(String::as_str).unwrap_or("");
+            let text = args.get(2..).map(|s| s.join(" ")).unwrap_or_default();
+            run_one_mcp(
+                "browser_type",
+                &format!("{{\"ref\":\"{}\",\"text\":\"{}\"}}", json_escape(r), json_escape(&text)),
+            );
+        }
+        "back" => run_one_mcp("browser_navigate_back", "{}"),
+        "forward" => run_one_mcp("browser_navigate_forward", "{}"),
+        "reload" => run_one_mcp("browser_reload", "{}"),
+        "tabs" => run_one_mcp("browser_tabs", "{\"action\":\"list\"}"),
+        "newtab" => {
+            let u = args.get(1).map(String::as_str).unwrap_or("pluto://newtab");
+            run_one_mcp("browser_tabs", &format!("{{\"action\":\"open\",\"url\":\"{}\"}}", json_escape(u)));
+        }
+        "tab" => {
+            let id: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            run_one_mcp("browser_tabs", &format!("{{\"action\":\"switch\",\"id\":{id}}}"));
+        }
+        "close" => {
+            let id: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            run_one_mcp("browser_tabs", &format!("{{\"action\":\"close\",\"id\":{id}}}"));
+        }
+        "reopen" => run_one_mcp("browser_tabs", "{\"action\":\"reopen\"}"),
+        "bookmarks" => run_one_mcp("browser_bookmarks", "{\"action\":\"list\"}"),
+        "bookmark" => run_one_mcp("browser_bookmarks", "{\"action\":\"toggle\"}"),
+        "history" => run_one_mcp("browser_history", "{\"action\":\"list\"}"),
+        "clear-history" => run_one_mcp("browser_history", "{\"action\":\"clear\"}"),
+        "get" => {
+            let engine = PlutoEngine::new(Some(default_data_dir()));
+            let tab = engine.tabs.iter().find(|t| t.id == engine.active_tab_id);
+            match args.get(1).map(String::as_str).unwrap_or("url") {
+                "title" => println!("{}", tab.map_or("New Tab", |t| t.title.as_str())),
+                _ => println!("{}", tab.map_or("pluto://newtab", |t| t.url.as_str())),
+            }
+        }
+        "parse-html" => {
+            let url = args.get(1).map(String::as_str).unwrap_or("https://example.com");
+            let path = args.get(2).map(String::as_str).unwrap_or("");
+            let html = fs::read_to_string(path).unwrap_or_else(|e| {
+                eprintln!("Failed to read HTML file '{path}': {e}");
+                std::process::exit(1);
+            });
+            print!("{}", parse_html_snapshot(url, &html, 0).to_compact_text(true));
         }
         "check" => {
             let target = args.get(1).map(String::as_str).unwrap_or("");
@@ -70,6 +134,28 @@ fn main() {
             print_help();
             std::process::exit(2);
         }
+    }
+}
+
+fn run_one_mcp(tool: &str, args_json: &str) {
+    let mut engine = PlutoEngine::new(Some(default_data_dir()));
+    let mut session = AgentSession::new();
+    let req = format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"{tool}\",\"arguments\":{args_json}}}}}"
+    );
+    if let Some(reply) = handle_mcp_line(&req, &mut engine, &mut session) {
+        if let Some(start) = reply.find("\"text\":\"") {
+            let body = &reply[start + 8..];
+            if let Some(end) = body.rfind("\"}]}}") {
+                let unesc = body[..end]
+                    .replace("\\n", "\n")
+                    .replace("\\\"", "\"")
+                    .replace("\\\\", "\\");
+                println!("{unesc}");
+                return;
+            }
+        }
+        println!("{reply}");
     }
 }
 
@@ -130,12 +216,22 @@ fn run_bench() {
 
 fn print_help() {
     println!(
-        "pluto-ai {PLUTO_VERSION} — Tiny headless browser runtime exclusively for AI agents\n\
-         Usage:\n  pluto-ai --mcp           Start MCP JSON-RPC 2.0 stdio server\n  \
-         pluto-ai open <url>      Navigate & print compact @eN snapshot\n  \
-         pluto-ai snapshot [-i]   Print current tab accessibility tree\n  \
-         pluto-ai check <url>     Inspect URL via Shields + Protection\n  \
-         pluto-ai flow demo       Run sample Teach Mode flow with human handoff\n  \
-         pluto-ai --bench         Benchmark startup, snapshot, MCP & RSS"
+        "pluto-ai {PLUTO_VERSION} — Stateful headless browser runtime for AI agents\n\
+         Usage:\n  pluto-ai --mcp                   Start MCP JSON-RPC 2.0 stdio server\n  \
+         pluto-ai open <url>              Navigate & print compact @eN snapshot (persists session)\n  \
+         pluto-ai snapshot [-i]           Print current tab accessibility tree\n  \
+         pluto-ai click <@eN>             Click element ref from snapshot\n  \
+         pluto-ai type <@eN> <text>       Enter text into element ref\n  \
+         pluto-ai back | forward | reload Navigate tab history\n  \
+         pluto-ai tabs | newtab [url]     List or open tabs\n  \
+         pluto-ai tab <id> | close <id>   Switch or close tab\n  \
+         pluto-ai reopen                  Reopen last closed tab\n  \
+         pluto-ai bookmarks | bookmark    List or toggle bookmark\n  \
+         pluto-ai history | clear-history Inspect or clear history\n  \
+         pluto-ai get url|title           Print active tab URL or title\n  \
+         pluto-ai parse-html <url> <file> Parse HTML file into @eN snapshot\n  \
+         pluto-ai check <url>             Inspect URL via Shields + Protection\n  \
+         pluto-ai flow demo               Run sample Teach Mode flow with human handoff\n  \
+         pluto-ai --bench                 Benchmark startup, snapshot, MCP & RSS"
     );
 }

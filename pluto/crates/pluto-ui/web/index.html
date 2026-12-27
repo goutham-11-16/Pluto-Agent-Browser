@@ -18,17 +18,23 @@
         <span>Pluto</span>
       </div>
       <div class="tabs" id="tab-list"></div>
-      <button class="icon-btn" id="btn-new-tab" title="New Tab"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="icon-btn" id="btn-new-tab" title="New Tab (Ctrl+T)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="icon-btn" id="btn-new-incognito" title="New Incognito Tab (Ctrl+Shift+N)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 13h16M7 13l2-6h6l2 6"/><circle cx="8.5" cy="17" r="2.2"/><circle cx="15.5" cy="17" r="2.2"/></svg></button>
+      <button class="icon-btn" id="btn-view-history" title="History (Ctrl+H)"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
       <button class="icon-btn" id="btn-onboarding-open" title="Startup Setup"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></button>
       <button class="icon-btn" id="btn-view-settings" title="Settings"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.25.4-1.51 1z"/></svg></button>
     </header>
 
     <!-- Omnibox & Shields bar -->
     <nav class="navbar">
+      <button class="icon-btn" id="btn-back" title="Back (Alt+Left)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="icon-btn" id="btn-forward" title="Forward (Alt+Right)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+      <button class="icon-btn" id="btn-reload" title="Reload (Ctrl+R)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></button>
       <button class="icon-btn" id="btn-nav-newtab" title="Home"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg></button>
       <div class="omnibox">
         <svg class="ui-ico" style="color:var(--pluto-success);" viewBox="0 0 24 24" aria-label="HTTPS-Only Protection"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-        <input id="omnibox-input" type="text" placeholder="Search with Brave or enter web address..." spellcheck="false" autocomplete="off">
+        <input id="omnibox-input" type="text" placeholder="Search with Brave or enter web address... (Ctrl+L)" spellcheck="false" autocomplete="off">
+        <button class="icon-btn" id="btn-bookmark-star" style="width:24px;height:24px;" title="Bookmark this tab (Ctrl+D)"><svg class="ui-ico" viewBox="0 0 24 24"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg></button>
         <button class="shield-pill" id="btn-view-protection" title="Pluto Shields (Brave Core-compatible)">
           <svg class="ui-ico" style="width:13px;height:13px;" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.4 9.4-8 10-4.6-.6-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
           <span id="nav-blocked-count">0</span>
@@ -337,6 +343,23 @@
             <button class="pill-btn" id="btn-copy-mcp">Copy Config</button>
           </div>
           <div class="verdict-box" id="mcp-config-box" style="margin-top:0; padding:8px 12px;">{"mcpServers":{"pluto-ai":{"command":"pluto-ai","args":["--mcp"]}}}</div>
+        </div>
+      </section>
+
+      <!-- History & Closed Tabs View (Ctrl+H) -->
+      <section class="view" id="view-history">
+        <div class="glass-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+            <div>
+              <h2 class="section-title" style="margin-bottom:2px;">History &amp; Bookmarks</h2>
+              <p class="section-sub" style="margin-bottom:0;">Persisted locally in <code>session.tsv</code> (Incognito tabs are never recorded).</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="pill-btn" id="btn-reopen-tab">Reopen Closed Tab</button>
+              <button class="pill-btn danger" id="btn-clear-history">Clear History</button>
+            </div>
+          </div>
+          <div id="history-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
       </section>
     </main>

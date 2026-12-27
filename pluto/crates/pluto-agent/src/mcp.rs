@@ -1,17 +1,20 @@
 //! Model Context Protocol (MCP) JSON-RPC 2.0 server (`microsoft/playwright-mcp` style)
-//! exposing Pluto's Rust core, `@eN` accessibility snapshots, Shields, and Teach workflows
-//! over stdio to Claude, Cursor, Antigravity, VS Code, or any MCP-compatible AI agent.
+//! exposing Pluto's Rust core, real HTML `@eN` snapshots, Chrome tab/nav/history/bookmarks,
+//! Shields, and Teach workflows over stdio to Claude, Cursor, Antigravity, or VS Code.
+
+use std::collections::BTreeMap;
 
 use pluto_core::{PlutoEngine, ResourceType, json_escape, pluto_protection};
 
-use crate::snapshot::{is_human_gate_label, snapshot_active_tab};
+use crate::html_parser::parse_html_snapshot;
+use crate::snapshot::{PageSnapshot, is_human_gate_label, snapshot_active_tab};
 use crate::workflow::{FlowStep, StepKind, TeachRecorder, Workflow, run_workflow};
-use std::collections::BTreeMap;
 
 /// Live MCP + Teach session wrapping a shared `PlutoEngine`.
 pub struct AgentSession {
     pub recorder: TeachRecorder,
     pub saved_flows: Vec<Workflow>,
+    pub loaded_html: BTreeMap<u64, String>,
     pub agent_active: bool,
 }
 
@@ -23,7 +26,6 @@ impl Default for AgentSession {
 
 impl AgentSession {
     pub fn new() -> Self {
-        // Seed one clean example workflow demonstrating Teach Mode + human handoff.
         let mut demo = Workflow::new("Train Search (Human Handoff Demo)", "https://www.irctc.co.in");
         demo.description = "Automates repetitive search & passenger setup, then pauses cleanly for human login, CAPTCHA, OTP, and payment.".to_string();
         demo.allowed_domains = vec!["irctc.co.in".to_string(), "search.brave.com".to_string()];
@@ -59,8 +61,19 @@ impl AgentSession {
         Self {
             recorder: TeachRecorder::default(),
             saved_flows: vec![demo],
+            loaded_html: BTreeMap::new(),
             agent_active: false,
         }
+    }
+
+    /// Snapshot the active tab using parsed real HTML when loaded, else built-in Pluto nodes.
+    pub fn snapshot_for_active(&self, engine: &PlutoEngine) -> PageSnapshot {
+        if let Some(tab) = engine.tabs.iter().find(|t| t.id == engine.active_tab_id)
+            && let Some(html) = self.loaded_html.get(&tab.id)
+        {
+            return parse_html_snapshot(&tab.url, html, tab.blocked_count);
+        }
+        snapshot_active_tab(engine)
     }
 }
 
@@ -73,7 +86,6 @@ pub fn handle_mcp_line(line: &str, engine: &mut PlutoEngine, session: &mut Agent
     let id = extract_json_id(trimmed);
     let method = extract_json_str(trimmed, "method").unwrap_or_default();
 
-    // Notifications require no reply.
     if method.starts_with("notifications/") {
         return None;
     }
@@ -86,7 +98,11 @@ pub fn handle_mcp_line(line: &str, engine: &mut PlutoEngine, session: &mut Agent
         "tools/list" => tools_list_json(),
         "tools/call" => {
             let tool = extract_json_str(trimmed, "name").unwrap_or_default();
-            let text = call_tool(&tool, trimmed, engine, session);
+            let args_slice = trimmed
+                .find("\"arguments\"")
+                .map(|p| &trimmed[p..])
+                .unwrap_or(trimmed);
+            let text = call_tool(&tool, args_slice, engine, session);
             format!(
                 "{{\"content\":[{{\"type\":\"text\",\"text\":\"{}\"}}]}}",
                 json_escape(&text)
@@ -107,10 +123,15 @@ fn tools_list_json() -> String {
     r#"{"tools":[
 {"name":"browser_navigate","description":"Navigate active tab to a URL (HTTPS-Only + tracking params stripped)","inputSchema":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}},
 {"name":"browser_navigate_back","description":"Go back in active tab history","inputSchema":{"type":"object","properties":{}}},
+{"name":"browser_navigate_forward","description":"Go forward in active tab history","inputSchema":{"type":"object","properties":{}}},
+{"name":"browser_reload","description":"Reload active tab","inputSchema":{"type":"object","properties":{}}},
 {"name":"browser_snapshot","description":"Return compact accessibility-tree snapshot with @e1/@e2 refs (agent-browser style, sensitive fields redacted)","inputSchema":{"type":"object","properties":{"interactiveOnly":{"type":"boolean"}}}},
+{"name":"browser_load_html","description":"Parse real HTML into active tab @eN accessibility tree","inputSchema":{"type":"object","properties":{"url":{"type":"string"},"html":{"type":"string"}},"required":["html"]}},
 {"name":"browser_click","description":"Click an element by @eN ref from latest snapshot (auto-pauses on CAPTCHA/payment human gates)","inputSchema":{"type":"object","properties":{"ref":{"type":"string"}},"required":["ref"]}},
 {"name":"browser_type","description":"Type text into an element ref (redacts sensitive fields, pauses on CAPTCHA/OTP)","inputSchema":{"type":"object","properties":{"ref":{"type":"string"},"text":{"type":"string"}},"required":["ref","text"]}},
-{"name":"browser_tabs","description":"List, open, or close browser tabs","inputSchema":{"type":"object","properties":{"action":{"type":"string"},"url":{"type":"string"},"id":{"type":"integer"}}}},
+{"name":"browser_tabs","description":"Manage tabs: list, open, switch, close, reopen, or pin","inputSchema":{"type":"object","properties":{"action":{"type":"string"},"url":{"type":"string"},"id":{"type":"integer"}}}},
+{"name":"browser_bookmarks","description":"List or toggle bookmark for current or specified URL","inputSchema":{"type":"object","properties":{"action":{"type":"string"},"title":{"type":"string"},"url":{"type":"string"}}}},
+{"name":"browser_history","description":"List or clear browsing history","inputSchema":{"type":"object","properties":{"action":{"type":"string"}}}},
 {"name":"browser_shields_stats","description":"Return Brave Core-compatible ad & tracker blocking telemetry","inputSchema":{"type":"object","properties":{}}},
 {"name":"browser_inspect_url","description":"Run URL through Shields + HTTPS-Only + phishing/homograph checks","inputSchema":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}},
 {"name":"pluto_teach_start","description":"Start Teach/Learn Mode recording user workflow steps into a secret-safe .pluto-flow.json","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"startUrl":{"type":"string"}}}},
@@ -125,54 +146,101 @@ fn call_tool(name: &str, raw_req: &str, engine: &mut PlutoEngine, session: &mut 
     match name {
         "browser_navigate" => {
             let url = extract_json_str(raw_req, "url").unwrap_or_else(|| "pluto://newtab".to_string());
+            session.loaded_html.remove(&engine.active_tab_id);
             let insp = engine.navigate_tab(engine.active_tab_id, &url);
+            let _ = engine.save_session();
             format!(
                 "Navigated to {} (upgraded_https={}, stripped_params={}, threat={:?})",
                 insp.sanitized_url, insp.upgraded_https, insp.stripped_params, insp.threat
             )
         }
-        "browser_navigate_back" => {
-            if let Some(tab) = engine.tabs.iter_mut().find(|t| t.id == engine.active_tab_id)
-                && let Some(prev) = tab.back_stack.pop()
-            {
-                tab.forward_stack.push(tab.url.clone());
-                tab.url = prev.clone();
+        "browser_navigate_back" => match engine.back_tab(engine.active_tab_id) {
+            Some(prev) => {
+                session.loaded_html.remove(&engine.active_tab_id);
+                let _ = engine.save_session();
                 format!("Back -> {prev}")
-            } else {
-                "No previous history entry".to_string()
             }
+            None => "No previous history entry".to_string(),
+        },
+        "browser_navigate_forward" => match engine.forward_tab(engine.active_tab_id) {
+            Some(next) => {
+                session.loaded_html.remove(&engine.active_tab_id);
+                let _ = engine.save_session();
+                format!("Forward -> {next}")
+            }
+            None => "No forward history entry".to_string(),
+        },
+        "browser_reload" => match engine.reload_tab(engine.active_tab_id) {
+            Some(url) => format!("Reloaded {url}"),
+            None => "No active tab".to_string(),
+        },
+        "browser_load_html" => {
+            let html = extract_json_str(raw_req, "html").unwrap_or_default();
+            let url = extract_json_str(raw_req, "url").unwrap_or_else(|| {
+                engine
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == engine.active_tab_id)
+                    .map(|t| t.url.clone())
+                    .unwrap_or_else(|| "https://example.com".to_string())
+            });
+            engine.navigate_tab(engine.active_tab_id, &url);
+            let snap = parse_html_snapshot(&url, &html, 0);
+            if !snap.title.is_empty()
+                && let Some(t) = engine.tabs.iter_mut().find(|t| t.id == engine.active_tab_id)
+            {
+                t.title = snap.title.clone();
+            }
+            session.loaded_html.insert(engine.active_tab_id, html);
+            let _ = engine.save_session();
+            snap.to_compact_text(true)
         }
         "browser_snapshot" => {
             let interactive_only = raw_req.contains("\"interactiveOnly\":true") || raw_req.contains("\"interactiveOnly\": true");
-            snapshot_active_tab(engine).to_compact_text(interactive_only)
+            session.snapshot_for_active(engine).to_compact_text(interactive_only)
         }
         "browser_click" => {
             let r = extract_json_str(raw_req, "ref").unwrap_or_default();
-            let snap = snapshot_active_tab(engine);
+            let snap = session.snapshot_for_active(engine);
             let Some(node) = snap.find_by_ref(&r) else {
                 return format!("Element ref '{r}' not found in current snapshot. Call browser_snapshot first.");
             };
             if node.human_gate || is_human_gate_label(&node.name) {
                 return format!("PAUSED_FOR_HUMAN: '{}' requires manual user completion (CAPTCHA/OTP/payment). Pluto never bypasses human checks.", node.name);
             }
+            if node.role == "textbox" || node.role == "combobox" {
+                return format!("Focused {} '{}' ({}). Use browser_type to enter text.", node.role, node.name, node.selector);
+            }
             match node.selector.as_str() {
                 "#btn-view-protection" => {
                     engine.navigate_tab(engine.active_tab_id, "pluto://protection");
+                    let _ = engine.save_session();
                     "Opened Pluto Shields & Protection".to_string()
                 }
                 "#btn-view-vault" => {
                     engine.navigate_tab(engine.active_tab_id, "pluto://passwords");
+                    let _ = engine.save_session();
                     "Opened Pluto Password Vault (locked for AI safety)".to_string()
                 }
                 "#btn-view-settings" => {
                     engine.navigate_tab(engine.active_tab_id, "pluto://settings");
+                    let _ = engine.save_session();
                     "Opened Pluto Settings".to_string()
                 }
+                "#btn-back" => match engine.back_tab(engine.active_tab_id) {
+                    Some(prev) => {
+                        let _ = engine.save_session();
+                        format!("Back -> {prev}")
+                    }
+                    None => "No previous history entry".to_string(),
+                },
                 _ => {
                     if let Some(ref href) = node.value
-                        && href.starts_with("http")
+                        && (href.starts_with("http") || href.starts_with("pluto://"))
                     {
+                        session.loaded_html.remove(&engine.active_tab_id);
                         let insp = engine.navigate_tab(engine.active_tab_id, href);
+                        let _ = engine.save_session();
                         return format!("Clicked '{}' -> {}", node.name, insp.sanitized_url);
                     }
                     format!("Clicked {} '{}' ({})", node.role, node.name, node.selector)
@@ -182,7 +250,7 @@ fn call_tool(name: &str, raw_req: &str, engine: &mut PlutoEngine, session: &mut 
         "browser_type" => {
             let r = extract_json_str(raw_req, "ref").unwrap_or_default();
             let text = extract_json_str(raw_req, "text").unwrap_or_default();
-            let snap = snapshot_active_tab(engine);
+            let snap = session.snapshot_for_active(engine);
             let Some(node) = snap.find_by_ref(&r) else {
                 return format!("Element ref '{r}' not found.");
             };
@@ -190,7 +258,9 @@ fn call_tool(name: &str, raw_req: &str, engine: &mut PlutoEngine, session: &mut 
                 return format!("PAUSED_FOR_HUMAN: refusing to fill sensitive/gated field '{}'. Ask the human to enter it directly.", node.name);
             }
             if node.selector == "#omnibox-input" {
+                session.loaded_html.remove(&engine.active_tab_id);
                 let insp = engine.navigate_tab(engine.active_tab_id, &text);
+                let _ = engine.save_session();
                 return format!("Entered query in omnibox -> {}", insp.sanitized_url);
             }
             format!("Typed into {} '{}' ({} chars)", node.role, node.name, text.len())
@@ -201,15 +271,105 @@ fn call_tool(name: &str, raw_req: &str, engine: &mut PlutoEngine, session: &mut 
                 "open" => {
                     let u = extract_json_str(raw_req, "url").unwrap_or_else(|| "pluto://newtab".to_string());
                     let id = engine.open_tab(&u, false);
+                    let _ = engine.save_session();
                     format!("Opened tab {id}")
+                }
+                "switch" => {
+                    let id = extract_json_num(raw_req, "id").unwrap_or(engine.active_tab_id);
+                    if engine.switch_tab(id) {
+                        let _ = engine.save_session();
+                        format!("Switched to tab {id}")
+                    } else {
+                        format!("Tab {id} not found")
+                    }
+                }
+                "close" => {
+                    let id = extract_json_num(raw_req, "id").unwrap_or(engine.active_tab_id);
+                    if engine.close_tab(id) {
+                        session.loaded_html.remove(&id);
+                        let _ = engine.save_session();
+                        format!("Closed tab {id}")
+                    } else {
+                        format!("Cannot close tab {id} (last tab or not found)")
+                    }
+                }
+                "reopen" => match engine.reopen_closed_tab() {
+                    Some(id) => {
+                        let _ = engine.save_session();
+                        format!("Reopened closed tab as {id}")
+                    }
+                    None => "No recently closed tabs".to_string(),
+                },
+                "pin" => {
+                    let id = extract_json_num(raw_req, "id").unwrap_or(engine.active_tab_id);
+                    if engine.toggle_pin_tab(id) {
+                        let _ = engine.save_session();
+                        format!("Toggled pin on tab {id}")
+                    } else {
+                        format!("Tab {id} not found")
+                    }
                 }
                 _ => engine
                     .tabs
                     .iter()
-                    .map(|t| format!("{}[{}] {} — {}", if t.id == engine.active_tab_id { "*" } else { " " }, t.id, t.title, t.url))
+                    .map(|t| {
+                        format!(
+                            "{}[{}]{} {} — {}",
+                            if t.id == engine.active_tab_id { "*" } else { " " },
+                            t.id,
+                            if t.pinned { " [pin]" } else { "" },
+                            t.title,
+                            t.url
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("\n"),
             }
+        }
+        "browser_bookmarks" => {
+            let action = extract_json_str(raw_req, "action").unwrap_or_else(|| "list".to_string());
+            if action == "toggle" {
+                let active_url = engine
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == engine.active_tab_id)
+                    .map(|t| (t.title.clone(), t.url.clone()))
+                    .unwrap_or_default();
+                let url = extract_json_str(raw_req, "url").unwrap_or(active_url.1);
+                let title = extract_json_str(raw_req, "title").unwrap_or(active_url.0);
+                let added = engine.toggle_bookmark(&title, &url);
+                let _ = engine.save_session();
+                return if added {
+                    format!("Bookmarked {url}")
+                } else {
+                    format!("Removed bookmark {url}")
+                };
+            }
+            engine
+                .bookmarks
+                .iter()
+                .map(|b| format!("- {} ({})", b.title, b.url))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "browser_history" => {
+            let action = extract_json_str(raw_req, "action").unwrap_or_else(|| "list".to_string());
+            if action == "clear" {
+                engine.clear_history();
+                let _ = engine.save_session();
+                return "History cleared".to_string();
+            }
+            if engine.history.is_empty() {
+                return "History is empty".to_string();
+            }
+            engine
+                .history
+                .iter()
+                .rev()
+                .take(25)
+                .map(|h| format!("- {} — {}", h.title, h.url))
+                .collect::<Vec<_>>()
+                .join("\n")
         }
         "browser_shields_stats" => engine.shields.stats.to_json(),
         "browser_inspect_url" => {
@@ -289,6 +449,7 @@ fn extract_json_str(src: &str, key: &str) -> Option<String> {
                 '\\' => out.push('\\'),
                 'n' => out.push('\n'),
                 't' => out.push('\t'),
+                'r' => out.push('\r'),
                 other => out.push(other),
             }
         } else {

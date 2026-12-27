@@ -336,20 +336,84 @@ fn route_api(
             let url = obj.get("url").and_then(json::JsonVal::as_str).unwrap_or("pluto://newtab");
             let inc = obj.get("incognito").and_then(json::JsonVal::as_bool).unwrap_or(false);
             eng.open_tab(url, inc);
+            let _ = eng.save_session();
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/tab/switch") => {
+            let obj = json::parse_object(body);
+            if let Some(id) = obj.get("id").and_then(json::JsonVal::as_u64) {
+                eng.switch_tab(id);
+                let _ = eng.save_session();
+            }
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/tab/pin") => {
+            let obj = json::parse_object(body);
+            let id = obj.get("id").and_then(json::JsonVal::as_u64).unwrap_or(eng.active_tab_id);
+            eng.toggle_pin_tab(id);
+            let _ = eng.save_session();
             ("200 OK", eng.state_json())
         }
         ("POST", "/api/tab/close") => {
             let obj = json::parse_object(body);
             if let Some(id) = obj.get("id").and_then(json::JsonVal::as_u64) {
                 eng.close_tab(id);
+                ag.loaded_html.remove(&id);
+                let _ = eng.save_session();
             }
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/tab/reopen") => {
+            eng.reopen_closed_tab();
+            let _ = eng.save_session();
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/tab/back") => {
+            let obj = json::parse_object(body);
+            let id = obj.get("id").and_then(json::JsonVal::as_u64).unwrap_or(eng.active_tab_id);
+            eng.back_tab(id);
+            let _ = eng.save_session();
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/tab/forward") => {
+            let obj = json::parse_object(body);
+            let id = obj.get("id").and_then(json::JsonVal::as_u64).unwrap_or(eng.active_tab_id);
+            eng.forward_tab(id);
+            let _ = eng.save_session();
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/tab/reload") => {
+            let obj = json::parse_object(body);
+            let id = obj.get("id").and_then(json::JsonVal::as_u64).unwrap_or(eng.active_tab_id);
+            eng.reload_tab(id);
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/bookmark/toggle") => {
+            let obj = json::parse_object(body);
+            let active = eng
+                .tabs
+                .iter()
+                .find(|t| t.id == eng.active_tab_id)
+                .map(|t| (t.title.clone(), t.url.clone()))
+                .unwrap_or_default();
+            let url = obj.get("url").and_then(json::JsonVal::as_str).unwrap_or(&active.1).to_string();
+            let title = obj.get("title").and_then(json::JsonVal::as_str).unwrap_or(&active.0).to_string();
+            eng.toggle_bookmark(&title, &url);
+            let _ = eng.save_session();
+            ("200 OK", eng.state_json())
+        }
+        ("POST", "/api/history/clear") => {
+            eng.clear_history();
+            let _ = eng.save_session();
             ("200 OK", eng.state_json())
         }
         ("POST", "/api/tab/navigate") => {
             let obj = json::parse_object(body);
             let id = obj.get("id").and_then(json::JsonVal::as_u64).unwrap_or(eng.active_tab_id);
             let url = obj.get("url").and_then(json::JsonVal::as_str).unwrap_or("pluto://newtab");
+            ag.loaded_html.remove(&id);
             let insp = eng.navigate_tab(id, url);
+            let _ = eng.save_session();
             let resp = format!(
                 "{{\"inspection\":{{\"url\":\"{}\",\"upgradedHttps\":{},\"strippedParams\":{},\"threat\":\"{:?}\",\"reason\":\"{}\"}},\"state\":{}}}",
                 json_escape(&insp.sanitized_url),

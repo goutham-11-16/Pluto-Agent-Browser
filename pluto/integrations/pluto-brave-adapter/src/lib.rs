@@ -3,7 +3,6 @@
 //! filter lists into Brave's native FlatBuffers binary format with minimal RAM.
 
 use adblock::Engine;
-use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 
 pub struct BraveCoreShields {
@@ -13,10 +12,8 @@ pub struct BraveCoreShields {
 impl BraveCoreShields {
     /// Build from standard ABP/EasyList/uBO filter list strings.
     pub fn from_rules(rules: &[&str]) -> Self {
-        let mut set = FilterSet::new(false);
-        set.add_filters(rules.iter().copied(), ParseOptions::default());
         Self {
-            engine: Engine::new_with_filter_set(set),
+            engine: Engine::new_with_list_text(rules.join("\n")),
         }
     }
 
