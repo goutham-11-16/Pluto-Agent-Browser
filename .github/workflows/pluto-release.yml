@@ -180,12 +180,15 @@ jobs:
       - name: Upload assets to GitHub Pre-Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
-            gh release upload "${{ github.ref_name }}" release-assets/* --clobber
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --repo "$GH_REPO" --clobber
           else
-            gh release create "${{ github.ref_name }}" release-assets/* \
+            gh release create "$TAG" release-assets/* \
+              --repo "$GH_REPO" \
               --prerelease \
-              --title "Pluto ${{ github.ref_name }}" \
+              --title "Pluto $TAG" \
               --generate-notes
           fi
