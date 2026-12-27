@@ -11,3 +11,5 @@ pluto-core = { path = "../../crates/pluto-core" }
 pluto-ui = { path = "../../crates/pluto-ui" }
 tao = "0.33"
 wry = "0.51"
+
+[workspace]

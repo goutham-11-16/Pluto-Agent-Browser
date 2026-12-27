@@ -9,3 +9,5 @@ description = "Optional upstream brave/adblock-rust (0.14) adapter built in CI f
 # may be unavailable in air-gapped environments. Built in GitHub Actions with `cargo build --manifest-path`.
 [dependencies]
 adblock = "0.14"
+
+[workspace]
