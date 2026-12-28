@@ -7,3 +7,4 @@ description = "Dual-mode AI & Teach/Replay engine for Pluto (agent-browser @eN s
 
 [dependencies]
 pluto-core = { path = "../pluto-core" }
+pluto-map = { path = "../pluto-map" }

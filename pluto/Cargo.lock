@@ -7,6 +7,7 @@ name = "pluto-agent"
 version = "2.0.0"
 dependencies = [
  "pluto-core",
+ "pluto-map",
 ]
 
 [[package]]
@@ -15,6 +16,7 @@ version = "2.0.0"
 dependencies = [
  "pluto-agent",
  "pluto-core",
+ "pluto-map",
 ]
 
 [[package]]
@@ -42,6 +44,10 @@ version = "2.0.0"
 dependencies = [
  "pluto-core",
 ]
+
+[[package]]
+name = "pluto-map"
+version = "2.0.0"
 
 [[package]]
 name = "pluto-protection"

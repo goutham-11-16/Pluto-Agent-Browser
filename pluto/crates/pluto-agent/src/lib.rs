@@ -15,6 +15,7 @@ pub mod workflow;
 
 pub use html_parser::{extract_readable_text, parse_html_snapshot};
 pub use mcp::{AgentSession, handle_mcp_line};
+pub use pluto_map;
 pub use snapshot::{A11yNode, PageSnapshot, is_human_gate_label, is_sensitive_label, snapshot_active_tab};
 pub use workflow::{ActionResult, FlowStep, RunReport, StepKind, TeachRecorder, Workflow, run_workflow};
 
@@ -127,5 +128,66 @@ mod tests {
         let back = handle_mcp_line(r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"browser_navigate_back","arguments":{}}}"#, &mut engine, &mut session).unwrap();
         assert!(back.contains("Back -> pluto://newtab"));
         assert_eq!(engine.tabs[0].title, "New Tab");
+    }
+
+    #[test]
+    fn mcp_internet_map_scan_search_versions_and_diff() {
+        let mut engine = PlutoEngine::new(None);
+        let mut session = AgentSession::new();
+        session.map_dir = None;
+
+        let tools = handle_mcp_line(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#, &mut engine, &mut session).unwrap();
+        assert!(tools.contains("pluto_map_scan"));
+        assert!(tools.contains("pluto_map_search"));
+
+        let s1 = handle_mcp_line(
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pluto_map_scan","arguments":{"records":400,"mode":"compact","label":"v1-seed"}}}"#,
+            &mut engine,
+            &mut session,
+        )
+        .unwrap();
+        assert!(s1.contains(r#"\"version\":1"#));
+        assert!(s1.contains(r#"\"added\":400"#));
+
+        let s2 = handle_mcp_line(
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pluto_map_scan","arguments":{"records":100,"mode":"compact","label":"v2-delta"}}}"#,
+            &mut engine,
+            &mut session,
+        )
+        .unwrap();
+        assert!(s2.contains(r#"\"version\":2"#));
+
+        let hits = handle_mcp_line(
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pluto_map_search","arguments":{"query":"rust","source":"reddit","codeOnly":true,"limit":3}}}"#,
+            &mut engine,
+            &mut session,
+        )
+        .unwrap();
+        assert!(hits.contains("reddit.com"));
+
+        let vers = handle_mcp_line(
+            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"pluto_map_versions","arguments":{}}}"#,
+            &mut engine,
+            &mut session,
+        )
+        .unwrap();
+        assert!(vers.contains("v1-seed") && vers.contains("v2-delta"));
+
+        let diff = handle_mcp_line(
+            r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"pluto_map_diff","arguments":{"from":1,"to":2}}}"#,
+            &mut engine,
+            &mut session,
+        )
+        .unwrap();
+        assert!(diff.contains(r#"\"fromVersion\":1"#));
+        assert!(diff.contains(r#"\"toVersion\":2"#));
+
+        let stats = handle_mcp_line(
+            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"pluto_map_stats","arguments":{}}}"#,
+            &mut engine,
+            &mut session,
+        )
+        .unwrap();
+        assert!(stats.contains(r#"\"totalVersions\":2"#));
     }
 }

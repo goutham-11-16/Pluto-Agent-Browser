@@ -7,6 +7,7 @@ members = [
     "crates/pluto-protection",
     "crates/pluto-core",
     "crates/pluto-agent",
+    "crates/pluto-map",
     "crates/pluto-ui",
     "crates/pluto-ffi",
     "crates/pluto-desktop",

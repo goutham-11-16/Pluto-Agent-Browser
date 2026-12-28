@@ -1,0 +1,8 @@
+[package]
+name = "pluto-map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency versioned Internet Map with fast-memory CSR inverted index, parallel ingestion, delta commits, and Reddit/SO/GitHub best-code ranking"
+
+[dependencies]

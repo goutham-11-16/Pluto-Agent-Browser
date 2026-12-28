@@ -3,19 +3,25 @@
 //! Shields, and Teach workflows over stdio to Claude, Cursor, Antigravity, or VS Code.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use pluto_core::{PlutoEngine, ResourceType, json_escape, pluto_protection};
+use pluto_map::{
+    InternetMap, ScanMode, SearchQuery, SourceKind, generate_public_web_corpus, generate_wave_delta,
+};
 
 use crate::html_parser::parse_html_snapshot;
 use crate::snapshot::{PageSnapshot, is_human_gate_label, snapshot_active_tab};
 use crate::workflow::{FlowStep, StepKind, TeachRecorder, Workflow, run_workflow};
 
-/// Live MCP + Teach session wrapping a shared `PlutoEngine`.
+/// Live MCP + Teach + Internet Map session wrapping a shared `PlutoEngine`.
 pub struct AgentSession {
     pub recorder: TeachRecorder,
     pub saved_flows: Vec<Workflow>,
     pub loaded_html: BTreeMap<u64, String>,
     pub agent_active: bool,
+    pub map_dir: Option<PathBuf>,
+    pub internet_map: Option<InternetMap>,
 }
 
 impl Default for AgentSession {
@@ -63,7 +69,19 @@ impl AgentSession {
             saved_flows: vec![demo],
             loaded_html: BTreeMap::new(),
             agent_active: false,
+            map_dir: Some(InternetMap::default_dir()),
+            internet_map: None,
         }
+    }
+
+    /// Lazily open the versioned fast-memory Internet Map (avoids disk I/O during normal boot).
+    pub fn ensure_map(&mut self) -> Result<&mut InternetMap, String> {
+        if self.internet_map.is_none() {
+            let map = InternetMap::open(self.map_dir.clone(), ScanMode::IncrementalLsm)
+                .map_err(|e| format!("Failed to open Internet Map: {e}"))?;
+            self.internet_map = Some(map);
+        }
+        Ok(self.internet_map.as_mut().expect("map initialized"))
     }
 
     /// Snapshot the active tab using parsed real HTML when loaded, else built-in Pluto nodes.
@@ -137,6 +155,11 @@ fn tools_list_json() -> String {
 {"name":"pluto_teach_start","description":"Start Teach/Learn Mode recording user workflow steps into a secret-safe .pluto-flow.json","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"startUrl":{"type":"string"}}}},
 {"name":"pluto_teach_stop","description":"Stop Teach Mode and save the recorded workflow","inputSchema":{"type":"object","properties":{}}},
 {"name":"pluto_flow_run","description":"Replay a taught workflow deterministically and pause cleanly at CAPTCHA/OTP/payment checkpoints","inputSchema":{"type":"object","properties":{"index":{"type":"integer"}}}},
+{"name":"pluto_map_scan","description":"Scan a public-record file (Reddit JSON/NDJSON/CDX/RSS/Sitemap) or synthetic benchmark wave into the versioned fast-memory Internet Map and commit an immutable version","inputSchema":{"type":"object","properties":{"file":{"type":"string"},"records":{"type":"integer"},"mode":{"type":"string"},"label":{"type":"string"}}}},
+{"name":"pluto_map_search","description":"Search the fast-memory Internet Map (CSR inverted index) with Reddit/StackOverflow/GitHub best-code ranking","inputSchema":{"type":"object","properties":{"query":{"type":"string"},"source":{"type":"string"},"codeOnly":{"type":"boolean"},"limit":{"type":"integer"}},"required":["query"]}},
+{"name":"pluto_map_versions","description":"List all committed immutable Internet Map versions with delta counts and Merkle hashes","inputSchema":{"type":"object","properties":{}}},
+{"name":"pluto_map_diff","description":"Diff two committed Internet Map versions (added/updated/unchanged)","inputSchema":{"type":"object","properties":{"from":{"type":"integer"},"to":{"type":"integer"}},"required":["from","to"]}},
+{"name":"pluto_map_stats","description":"Return Internet Map memory footprint, tokens, postings, and Reddit/GitHub/StackOverflow/code counts","inputSchema":{"type":"object","properties":{}}},
 {"name":"browser_close","description":"Close the active Pluto AI session","inputSchema":{"type":"object","properties":{}}}
 ]}"#.to_string()
 }
@@ -409,6 +432,110 @@ fn call_tool(name: &str, raw_req: &str, engine: &mut PlutoEngine, session: &mut 
             vars.insert("query".to_string(), "rust browser".to_string());
             vars.insert("from_station".to_string(), "HYB".to_string());
             run_workflow(engine, &wf, &vars, 0).to_json()
+        }
+        "pluto_map_scan" => {
+            let mode = extract_json_str(raw_req, "mode")
+                .map(|s| ScanMode::parse(&s))
+                .unwrap_or(ScanMode::IncrementalLsm);
+            let label = extract_json_str(raw_req, "label").unwrap_or_else(|| "mcp-scan".to_string());
+            let file = extract_json_str(raw_req, "file");
+            let count = extract_json_num(raw_req, "records").unwrap_or(5_000).clamp(1, 500_000) as usize;
+            let map = match session.ensure_map() {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            if map.mode != mode {
+                map.set_mode(mode);
+            }
+            let result = if let Some(path) = file {
+                map.ingest_file(Path::new(&path), Some(&label))
+            } else {
+                let incoming = if map.records.is_empty() {
+                    generate_public_web_corpus(count, 42)
+                } else {
+                    generate_wave_delta(
+                        &map.records,
+                        count,
+                        (count / 10).min(map.records.len()),
+                        map.current_version + 1,
+                    )
+                };
+                map.scan_and_commit(incoming, label)
+            };
+            match result {
+                Ok(report) => report.to_json(),
+                Err(e) => format!("Map scan failed: {e}"),
+            }
+        }
+        "pluto_map_search" => {
+            let raw_q = extract_json_str(raw_req, "query").unwrap_or_default();
+            let src_opt = extract_json_str(raw_req, "source")
+                .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"))
+                .map(|s| SourceKind::parse(&s));
+            let code_only = raw_req.contains("\"codeOnly\":true") || raw_req.contains("\"codeOnly\": true");
+            let limit = extract_json_num(raw_req, "limit").unwrap_or(8).clamp(1, 50) as usize;
+            let map = match session.ensure_map() {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            let mut q = SearchQuery::parse(&raw_q, limit);
+            if src_opt.is_some() {
+                q.source = src_opt;
+            }
+            if code_only {
+                q.code_only = true;
+            }
+            let t0 = std::time::Instant::now();
+            let hits = map.search(&q);
+            let us = t0.elapsed().as_secs_f64() * 1_000_000.0;
+            let items: Vec<String> = hits
+                .iter()
+                .map(|h| {
+                    format!(
+                        "{{\"source\":\"{}\",\"score\":{},\"hasCode\":{},\"title\":\"{}\",\"url\":\"{}\",\"relevance\":{:.2}}}",
+                        h.source.as_str(),
+                        h.score,
+                        h.has_code,
+                        json_escape(&h.title),
+                        json_escape(&h.url),
+                        h.relevance
+                    )
+                })
+                .collect();
+            format!(
+                "{{\"version\":{},\"queryUs\":{:.1},\"totalRecords\":{},\"hits\":[{}]}}",
+                map.current_version,
+                us,
+                map.records.len(),
+                items.join(",")
+            )
+        }
+        "pluto_map_versions" => {
+            let map = match session.ensure_map() {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            let list: Vec<String> = map.store.versions().iter().map(|v| v.to_json()).collect();
+            format!("{{\"versions\":[{}]}}", list.join(","))
+        }
+        "pluto_map_diff" => {
+            let from_v = extract_json_num(raw_req, "from").unwrap_or(1);
+            let to_v = extract_json_num(raw_req, "to").unwrap_or(2);
+            let map = match session.ensure_map() {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            match map.store.diff_versions(from_v, to_v) {
+                Ok(d) => d.to_json(),
+                Err(e) => format!("Diff failed: {e}"),
+            }
+        }
+        "pluto_map_stats" => {
+            let map = match session.ensure_map() {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            map.stats_json()
         }
         "browser_close" => "Pluto AI session closed cleanly.".to_string(),
         other => format!("Unknown tool: {other}"),
